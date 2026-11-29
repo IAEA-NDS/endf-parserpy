@@ -1,7 +1,7 @@
 # Design Note — Semantic recipes for the GENDF flavors
 
-Status: **under discussion** (D. L. Aldama; to be discussed with G. Schnabel)
-Branch: to be created from 0.19.0 (not yet)
+Status: **proposal for discussion** (D. L. Aldama; to be discussed with G. Schnabel)
+Branch: `gendf_semantic` (from 0.19.0)
 Replaces: the generic `ANS[i,it,iz,il]` recipes of the experimental `gendf` flavor (0.19.0)
 
 ## 1. Goal
@@ -97,7 +97,49 @@ The header comments of each recipe explain all indices (i, j, iz, il), the
 group of record i (IG[i]), the secondary group (IG2LO[i]+j-1), the production
 records and the energies (EGN/EGG of MF1/MT451).
 
-## 4. Open questions
+## 4. Input mfd and MF written on the tape (groupr.f90)
+
+The MF of a GENDF section is not always the mfd requested in the input:
+- mfh = mfd, except: mfd=8 (neutron matrix from MF6) -> MF6; mfd=17 (photon
+  matrix from MF13 cross sections) and mfd=18 (from MF6) -> MF16;
+  mfd=31-36 (charged-particle matrices from MF4) -> MF21-MF26;
+  mfd>=10000000 (nuclide production 1zzzaaam-4zzzaaam, 40000000) -> MF3
+  (several MF3 sections with the same MT, told apart by IZAM).
+- Before that, in the explicit input mode (iauto=0): mfd=13 becomes 12 when
+  MF12 of the evaluation has the MT (mfchk); mfd=16 becomes 17 when MF13 has
+  it (and 18 for MF6 photons); mfd=21-26 become 31-36 when the distribution
+  is in MF4 (mfchk2).
+So a GROUPR tape has only MF1, 3, 5, 6, 12, 13, 16 and 21-26, never MF8,
+17, 18 or 31-36, whatever the input; the recipes are registered for these
+MF.  The recipes describe the tape, not the input card.
+
+MF12 and MF13 can also have the constant-spectrum records (IG=0 and
+IG2LO=0, e.g. O-16 MF12/MT102 of the test files, IG=0 record with NG2=1):
+GROUPR sets econst for MT18, MT19, MT102, MT452, MT455, MT456 for every
+mfd except 3, 8 and 18 (subroutine init); hence MF12/MF13 have their own
+recipe (spectrum + production + cross section records) and MF3 none.
+
+## 5. Implementation status on the branch
+
+- Recipes gendf (vector MF3; photon vector MF12/MF13; MF5 MT18/MT455;
+  matrix MF6/MF16/MF21-26) and gamendf (MF1/MT451, MF23, MF26).
+- `until <cond> [lookahead=n]`: grammar text, recipe parser, Python
+  interpreter (cycle_repeat_loop, _until_with_lookahead); a repeat loop in
+  the lookahead of an `if` ends when the lookahead is exhausted.  The C++
+  code generator raises NotImplementedError (to do).
+- Checked with the Python parser (preserve_value_strings=True, written back
+  byte for byte): the 8 test tapes, JEFF-3.3 B GENDF, FENDL-3.2d .gam
+  (192/192), FENDL-3.2d .g (192/192, among them 35 tapes with the
+  constant-spectrum records: MF6/MT18 fission neutrons, MF16/MT18 fission
+  photons, MF16/MT102 capture photons; 36 IG=0 and 1721 IG2LO=0 records).
+- The rest of the test suite (Python parser, without the C++ module) gives
+  the same results as 0.19.0 except the expected ones: the list of flavors
+  (gamendf added) and the tests that run the C++ code generator on the
+  recipes with `until ... [lookahead=n]` (NotImplementedError).
+- Not yet adapted: tests/test_gendf_flavor.py, the guide gendf_files.rst,
+  the CHANGELOG, the C++ module (gendf is built into it).
+
+## 6. Open questions
 
 1. **Separate counters for PRODUCTION and MATRIX** (DLA wants both continuous
    from 1, as COV[i,j] of ERRORR, the user building the matrix from IG, IG2LO,
@@ -112,10 +154,12 @@ records and the energies (EGN/EGG of MF1/MT451).
        next record is not a production record (or after IG==NGI), then the
        loop of the normal rows; each loop its own counter from 1;
    (b) a counter variable incremented per record type (MATRIX[i-NP,j]).
-   Preferred (a): same mechanism as the lookahead of `if`; on writing the
-   number of records is len(PRODUCTION).  Python interpreter and C++ code
-   generator.
-2. Names (29 Nov 2026, DLA; SPEC/PROD to be confirmed):
+   Chosen (a), implemented in the Python interpreter on this branch (same
+   mechanism as the lookahead of `if`; a missing variable of the condition,
+   e.g. X[k+1] after the last record, ends the loop; on writing the
+   condition is evaluated with the dictionary).  To discuss: the semantics,
+   and the C++ code generator.
+2. Names (29 Nov 2026, DLA, confirmed):
    - IG=0 record: NG2SPEC, IG2LOSPEC, SPEC[j,iz,il] (group IG2LOSPEC+j-1);
    - production records, counter k: IGPROD[k], FLUXPROD[k,iz,il],
      PROD[k,iz,il]; NG2=2 and IG2LO=0 fixed in the recipe (checked on read);

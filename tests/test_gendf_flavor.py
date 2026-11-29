@@ -473,30 +473,68 @@ def test_izam_fixed_form_helper():
 
     assert izam_fixed_form(952420.0) == 952420.0
     assert izam_fixed_form(0.0) == 0.0
-    assert izam_fixed_form(95242.002).get_original_string() == " 95242.0020"
+    assert izam_fixed_form(95242.002).get_original_string() == "  95242.002"
+    # F11.3: the field begins with a blank also for Z >= 100
+    assert izam_fixed_form(100255.002).get_original_string() == " 100255.002"
+    assert izam_fixed_form(118294.001).get_original_string() == " 118294.001"
     # an F form that does not fit in the field is not used
     assert izam_fixed_form(1.0e12 + 0.5) == 1.0e12 + 0.5
+
+
+def _isomer_heads(lines):
+    return [line for line in _written_lines(lines, 3, 102) if line[75:80] == "    1"]
 
 
 @pytest.mark.parametrize("cls", PARSERS)
 def test_izam_written_in_fixed_form(cls):
     # without the original strings, a fractional IZAM is written in F
-    # form with 4 decimals, as by GROUPR, so that the level is not lost;
-    # the tape is written back byte for byte
+    # form with 3 decimals (F11.3), so that the level is not lost; GROUPR
+    # writes " 95242.0020", so the tape differs from that of NJOY in
+    # this field only
     path = TESTDATA / "am241_isomer_card9a.gendf"
     parser = cls(endf_format="gendf")
-    material = parser.parsefile(str(path))
-    lines = parser.write(material)
-    heads = [line for line in _written_lines(lines, 3, 102) if line[75:80] == "    1"]
-    assert [line[11:22] for line in heads] == [
+    lines = parser.write(parser.parsefile(str(path)))
+    assert [line[11:22] for line in _isomer_heads(lines)] == [
         " 0.000000+0",
         " 9.524200+5",
         " 9.524220+5",
         " 9.524200+4",
-        " 95242.0020",
+        "  95242.002",
     ]
-    text = path.read_text(encoding="latin-1")
-    assert "\n".join(lines) + "\n" == text
+    original = path.read_text(encoding="latin-1").split("\n")[:-1]
+    assert len(lines) == len(original)
+    differ = [(a, b) for a, b in zip(original, lines) if a != b]
+    assert differ == [
+        (a, a[:11] + "  95242.002" + a[22:])
+        for a in original
+        if a[11:22] == " 95242.0020"
+    ]
+    assert len(differ) == 1
+
+
+@pytest.mark.parametrize("cls", PARSERS)
+def test_izam_original_string_preserved(cls):
+    # with preserve_value_strings, the tape of NJOY is written back byte
+    # for byte, " 95242.0020" included
+    path = TESTDATA / "am241_isomer_card9a.gendf"
+    parser = cls(endf_format="gendf", preserve_value_strings=True)
+    lines = parser.write(parser.parsefile(str(path)))
+    assert _isomer_heads(lines)[-1][11:22] == " 95242.0020"
+    assert "\n".join(lines) + "\n" == path.read_text(encoding="latin-1")
+
+
+@pytest.mark.parametrize("cls", PARSERS)
+def test_izam_fixed_form_for_z_above_100(cls):
+    # the field keeps its leading blank for Z >= 100
+    path = TESTDATA / "am241_isomer_card9a.gendf"
+    parser = cls(endf_format="gendf")
+    material = parser.parsefile(str(path))
+    secs = [s for s in material if s["MF"] == 3 and s["IZAM"] == 95242.002]
+    secs[0]["IZAM"] = 100255.002
+    head = _isomer_heads(parser.write(material))[-1]
+    assert head[11:22] == " 100255.002"
+    reread = parser.parse("\n".join(parser.write(material)))
+    assert [s for s in reread if s["MF"] == 3][-1]["IZAM"] == 100255.002
 
 
 @pytest.mark.parametrize("cls", PARSERS)
@@ -508,9 +546,7 @@ def test_izam_fixed_form_only_in_the_izam_field(cls):
     secs = [s for s in material if s["MF"] == 3 and s["IZAM"] == 95242.002]
     assert len(secs) == 1
     secs[0]["ZA"] = 95242.002
-    lines = parser.write(material)
-    heads = [line for line in _written_lines(lines, 3, 102) if line[75:80] == "    1"]
-    assert heads[-1][:22] == " 9.524200+4 95242.0020"
+    assert _isomer_heads(parser.write(material))[-1][:22] == " 9.524200+4  95242.002"
 
 
 def test_charged_particle_production():

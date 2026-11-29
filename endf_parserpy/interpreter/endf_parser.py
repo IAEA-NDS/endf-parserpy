@@ -519,8 +519,9 @@ class EndfParserPy(EndfParserBase):
             recipes = get_recipe_dict(endf_format)
         check_recipes(recipes, tape_structure)
         # DLA, IAEA, 2026/11/29: in the gendf flavor, a fractional IZAM
-        # (ZZZAAA.SSS, GROUPR card9a) is written in F form with 4 decimals,
-        # as NJOY does, so that the isomeric level is not lost
+        # (ZZZAAA.SSS, GROUPR card9a) is written in F form with 3 decimals
+        # (F11.3), so that the isomeric level is not lost and the field
+        # always begins with a blank
         self._izam_fixed_form = endf_format == "gendf"
         self.tape_structure = tape_structure
         self.material_form = material_form

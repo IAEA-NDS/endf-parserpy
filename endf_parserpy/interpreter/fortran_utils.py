@@ -518,14 +518,19 @@ def write_fort_floats(vals, write_opts=None):
     return "".join([float2fortstr(v, write_opts=write_opts) for v in vals])
 
 
-# DLA, IAEA, 2026/11/29: F form of a fractional IZAM (gendf flavor)
+# DLA, IAEA, 2026/11/29: F form (F11.3) of a fractional IZAM (gendf flavor)
 def izam_fixed_form(val, write_opts=None):
     """Return a fractional IZAM value with its F-form string.
 
     GROUPR writes the IZAM field of a GENDF HEAD record as
     ``ZZZAAA.SSS`` when a nuclide production is requested with
-    card 9a, and it uses F form with 4 decimals (``" 95242.0020"``)
-    so that the isomeric state is not lost. A value without a
+    card 9a. It is written here in F form with 3 decimals
+    (``"  95242.002"``), so that the isomeric state is not lost and,
+    as the level is divided by 1000, the field always begins with a
+    blank, also for Z >= 100 (GROUPR uses 4 decimals, " 95242.0020",
+    whose last digit is always 0, and fills the field for Z >= 100;
+    a tape read with ``preserve_value_strings=True`` is written back
+    with the original strings). A value without a
     fractional part is returned unchanged and is written in the
     usual way. A value whose F form does not fit in the field is
     also returned unchanged.
@@ -535,7 +540,7 @@ def izam_fixed_form(val, write_opts=None):
     fval = float(val)
     if not isfinite(fval) or fval == int(fval):
         return val
-    fstr = f"{fval:.4f}"
+    fstr = f"{fval:.3f}"
     if len(fstr) > width:
         return val
     return EndfFloat(fval, fstr.rjust(width))

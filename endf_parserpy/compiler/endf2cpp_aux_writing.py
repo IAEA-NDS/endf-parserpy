@@ -52,8 +52,8 @@ def set_numeric_field(linevar, fieldpos, dtype, value, write_opts):
 
 
 # DLA, IAEA, 2026/11/29: the IZAM field of the gendf recipes (the only
-# recipes with a variable of this name) is written in F form with 4
-# decimals if its value has a fractional part, as GROUPR does
+# recipes with a variable of this name) is written in F form with 3
+# decimals (F11.3) if its value has a fractional part
 def set_izam_field(linevar, fieldpos, dtype, value, write_opts):
     cpp_dtype = map_dtype(dtype)
     code = cpp.statement(

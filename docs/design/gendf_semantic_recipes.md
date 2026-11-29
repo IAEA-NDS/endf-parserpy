@@ -39,11 +39,15 @@ of the `errorr` recipes (MF1/MT451, MF3, MF33).
    used. GROUPR writes `scr(2)=izam`: ZA*10+isomer for nuclide production
    (mfd = 1zzzaaam..4zzzaaam, written as MF3), ZZZAAA.SSS (`fzam`) with card9a,
    -1 for fission products (mfd=40000000), 0 otherwise.  GROUPR writes a
-   fractional IZAM in F form with 4 decimals (`" 95242.0020"`); both writers
-   do the same for the IZAM field only (`izam_fixed_form` in
+   fractional IZAM in F form with 4 decimals (`" 95242.0020"`, the last
+   always 0, the field filled for Z >= 100).  Both writers use F11.3 for
+   the IZAM field only (`"  95242.002"`; `izam_fixed_form` in
    `interpreter/fortran_utils.py`, `cpp_write_izam_field` in the C++ writer,
    used by the code generator for a field holding only the variable IZAM),
-   so that the level survives writing from values (DLA, 29 Nov 2026).  Checked on the
+   so that the level survives writing from values and the field always
+   begins with a blank, safer for other codes reading the tape.  A byte for
+   byte copy of an NJOY tape: read with `preserve_value_strings=True`
+   (DLA, 29 Nov 2026).  Checked on the
    FENDL-3.2d .g tapes: 26 378 MF3/MF6/MF16 sections, all 0.0.  The manual
    says "AWR" there, the code does not write it.  `gamendf`: AWR (GAMINR
    writes the AWR, e.g. Fe-56 5.536730+1 on the FENDL .gam tapes).

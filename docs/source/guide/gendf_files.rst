@@ -199,10 +199,13 @@ of a GENDF tape.
 ``AWR``), ``NL``, ``NZ``, ``LRFLAG``, ``NGI``. ``IZAM`` is 0.0 except
 for nuclide production: ZA*10+isomer (zzzaaam), ZZZAAA.SSS with the
 level number (input card 9a), or -1 for fission products. A value
-with a fractional part (ZZZAAA.SSS) is written in F form with 4
-decimals, as by GROUPR (``" 95242.0020"``), so that the level is not
-lost; other values of ``IZAM`` and all other fields are written as
-usual.
+with a fractional part (ZZZAAA.SSS) is written in F form with 3
+decimals, F11.3 (``"  95242.002"``), so that the level is not lost and
+the field always begins with a blank, also for Z >= 100; other values
+of ``IZAM`` and all other fields are written as usual. GROUPR writes 4
+decimals (``" 95242.0020"``, the last always 0): to write a tape of
+NJOY back byte for byte, read it with ``preserve_value_strings=True``,
+which keeps the original strings.
 
 **Cross sections, MF3** (``gendf``): ``IG[i]``, ``NG2[i]``,
 ``IG2LO[i]``, ``FLUX[i,iz,il]``, ``SIGMA[i,iz,il]``, and for the ratio

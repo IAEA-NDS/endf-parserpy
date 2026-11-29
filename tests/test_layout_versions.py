@@ -240,7 +240,7 @@ def test_versions_are_aliases():
 
 
 def test_list_endf_flavors_keeps_the_flavors():
-    flavors = ("endf6-ext", "endf6", "jendl", "pendf", "errorr", "gendf", "test")
+    flavors = ("endf6-ext", "endf6", "jendl", "pendf", "errorr", "gendf", "gamendf", "test")
     assert list_endf_build_targets() == flavors
     assert list_endf_flavors()[: len(flavors)] == flavors
     assert set(list_endf_flavors()) == set(flavors) | {"endf6-ext@0.19", "endf6@0.19"}
@@ -344,6 +344,7 @@ def test_build_has_no_module_for_aliases():
         "_flavor_pendf.cpp",
         "_flavor_errorr.cpp",
         "_flavor_gendf.cpp",
+        "_flavor_gamendf.cpp",
         "_flavor_test.cpp",
     ]
     assert "_flavors.cpp" in sources

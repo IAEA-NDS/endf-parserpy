@@ -92,9 +92,8 @@ _PHOTON_VECTOR_RECIPE = """
 # yields of MF12 of the evaluation, input mfd=12) and MF13 (from MF13,
 # mfd=13). Layout as in groupr.f90 (subroutines groupr, displa, getff).
 #
-# PROPOSAL: the production loop below uses `until ... [lookahead=1]`,
-# an extension of the recipe language proposed on the branch
-# gendf_semantic (Python interpreter; not yet in the C++ code generator).
+# The loop over the production records ends by reading the next record
+# ahead (`until ... [lookahead=1]`): their number is not on the tape.
 #
 # As for the transfer matrices (see the recipe of MF6), GROUPR treats the
 # photons of fission and radiative capture (MT18, MT19, MT102) with a
@@ -130,6 +129,9 @@ _PHOTON_VECTOR_RECIPE = """
 # var IG2LOPROD[k]: 0, the IG2LO field of production record k
 # var FLUXPROD[k,iz,il]: Flux of group IGPROD[k]
 # var PROD[k,iz,il]: Production cross section of group IGPROD[k]
+# The cross section records have IG2LO > 0; the condition before their
+# loop is written `IG2LO[1] > 0`, so that it is false when the dictionary
+# has no such records (writing).
 # var IG[i]:   Incident group of cross section record i
 # var IG2LO[i]: IG2LO field of record i (no meaning for cross sections)
 # var FLUX[i,iz,il]: Flux of group IG[i]
@@ -147,7 +149,7 @@ if IG2LOPROD[1] == 0 [lookahead=1]:
             {{{{PROD[k,iz,il]}}{{il=1 to NL}}}}{{iz=1 to NZ}} ] LIST
     until IGPROD[k] == NGI or IG2LOPROD[k+1] != 0 [lookahead=1]
 endif
-if IG2LO[1] != 0 [lookahead=1]:
+if IG2LO[1] > 0 [lookahead=1]:
     repeat [i=1]:
         [MAT, {mf}, MT/ TEMPIN, 0.0, 2, IG2LO[i], NL*NZ*2, IG[i]/
             {{{{FLUX[i,iz,il]}}{{il=1 to NL}}}}{{iz=1 to NZ}}

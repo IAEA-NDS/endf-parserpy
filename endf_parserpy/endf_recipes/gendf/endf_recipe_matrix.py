@@ -17,9 +17,8 @@ _MATRIX_RECIPE = """
 # mfd=21-26 or 31-36). Layout as in the NJOY2016 manual, GROUPR, sections
 # 8.6 and 8.17, and in groupr.f90 (subroutines groupr, displa and getff).
 #
-# PROPOSAL: the production loop below uses `until ... [lookahead=1]`,
-# an extension of the recipe language proposed on the branch
-# gendf_semantic (Python interpreter; not yet in the C++ code generator).
+# The loop over the production records ends by reading the next record
+# ahead (`until ... [lookahead=1]`): their number is not on the tape.
 #
 # Three kinds of LIST records, in this order:
 #
@@ -84,6 +83,9 @@ _MATRIX_RECIPE = """
 #              tell production records from matrix records)
 # var FLUXPROD[k,iz,il]: Flux of group IGPROD[k]
 # var PROD[k,iz,il]: Production cross section of group IGPROD[k]
+# The records of the last loop have IG2LO > 0 (the first secondary group);
+# the condition is written `IG2LO[1] > 0`, not `!= 0`, so that it is false
+# when the dictionary has no such records (writing).
 # var IG[i]:   Incident group of matrix record i
 # var NG2[i]:  Number of positions of matrix record i (1 + number of
 #              secondary groups)
@@ -104,7 +106,7 @@ if IG2LOPROD[1] == 0 [lookahead=1]:
             {{{{PROD[k,iz,il]}}{{il=1 to NL}}}}{{iz=1 to NZ}} ] LIST
     until IGPROD[k] == NGI or IG2LOPROD[k+1] != 0 [lookahead=1]
 endif
-if IG2LO[1] != 0 [lookahead=1]:
+if IG2LO[1] > 0 [lookahead=1]:
     repeat [i=1]:
         [MAT, {mf}, MT/ TEMPIN, 0.0, NG2[i], IG2LO[i], NL*NZ*NG2[i], IG[i]/
             {{{{FLUX[i,iz,il]}}{{il=1 to NL}}}}{{iz=1 to NZ}}

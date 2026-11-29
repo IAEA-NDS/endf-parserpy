@@ -1080,12 +1080,7 @@ def generate_code_for_repeat_loop(node, vardict):
     repeat_body = get_child(node, "repeat_body")
     repeat_tail = get_child(node, "repeat_tail")
     until_cond = get_child(repeat_tail, "if_head")
-    if get_child(repeat_tail, "lookahead_option", nofail=True) is not None:
-        # proposal of the branch gendf_semantic (DLA, IAEA, 29 Nov 2026):
-        # implemented in the Python interpreter (cycle_repeat_loop) only
-        raise NotImplementedError(
-            "`until ... [lookahead=n]` is not yet supported by the C++ code generator"
-        )
+    until_lookahead = get_child(repeat_tail, "lookahead_option", nofail=True)
 
     varassign = get_child(repeat_head, "repeat_varassign")
     loopvar_node = get_child(varassign, "VARNAME")
@@ -1109,11 +1104,21 @@ def generate_code_for_repeat_loop(node, vardict):
     code += cpp.indent_code(init_readflag(loopvar, val=True))
     body_code = generate_code_from_parsetree(repeat_body, vardict)
     # insert conditional break statement
-    logical_expr_str = logical_expr2cppstr(until_cond, vardict)
-    body_code += cpp.pureif(
-        condition=logical_expr_str,
-        code=cpp.statement("break"),
-    )
+    if in_lookahead(vardict) and not should_proceed(vardict):
+        # within the lookahead of an `if`, the records after the counter of
+        # the lookahead are not read: the loop ends there, as in
+        # EndfParserPy (cycle_repeat_loop) (DLA, IAEA, 29 Nov 2026)
+        body_code += cpp.statement("break")
+    elif until_lookahead is None:
+        logical_expr_str = logical_expr2cppstr(until_cond, vardict)
+        body_code += cpp.pureif(
+            condition=logical_expr_str,
+            code=cpp.statement("break"),
+        )
+    else:
+        body_code += _until_lookahead_code(
+            until_cond, until_lookahead, repeat_body, cpp_loopvar, vardict
+        )
 
     code += cpp.indent_code(body_code)
     code += cpp.close_block()
@@ -1122,6 +1127,93 @@ def generate_code_for_repeat_loop(node, vardict):
     code = node.precode + code
     return code
 
+
+
+def _until_lookahead_code(until_cond, lookahead_option, repeat_body, cpp_loopvar, vardict):
+    """Code of `until <condition> [lookahead=n]` (DLA, IAEA, 29 Nov 2026).
+
+    As for `if ... [lookahead=n]` (generate_code_for_if_statement), the
+    body of the loop is executed once more, for the next value of the loop
+    variable, with local copies of the variables and the input position
+    restored afterwards (reading); when writing, the lookahead evaluates
+    the body with the data of the dictionary. The condition is evaluated
+    with the loop variable of the current iteration, so that it can refer
+    to the variables of the current (`X[k]`) and of the next (`X[k+1]`)
+    iteration. The loop ends if the condition is true or if one of its
+    variables is not available (no next record of this kind), as in
+    EndfParserPy (cycle_repeat_loop).
+    """
+    if in_lookahead(vardict):
+        # within the lookahead of an enclosing `if`: the counter of that
+        # lookahead decides; the condition as an ordinary one
+        cond_str = _until_condition_str(until_cond, vardict)
+        return cpp.pureif(condition=cond_str, code=cpp.statement("break"))
+    la_vardict = vardict.copy()
+    la_expr = get_child(lookahead_option, "expr")
+    la_steps = int(transform_nodes(la_expr.children[0], node2str))
+    init_lookahead_counter(la_steps, la_vardict)
+    la_body_code = generate_code_from_parsetree(repeat_body, la_vardict)
+    cond_str = _until_condition_str(until_cond, la_vardict)
+    vardef_code = generate_vardefs(la_vardict, save_state=True)
+    remove_lookahead_counter(la_vardict)
+    code = cpp.concat(
+        [
+            cpp.comment("until condition evaluation with lookahead"),
+            cpp.statement("bool cpp_until_stop = false"),
+            cpp.open_block(),
+            cpp.indent_code(get_lookahead_tellg_statement(vardict)),
+        ]
+    )
+    code += cpp.indent_code(
+        cpp.block(
+            cpp.concat(
+                [
+                    vardef_code,
+                    cpp.statement(f"{cpp_loopvar}++"),
+                    cpp.trycatch(
+                        la_body_code,
+                        get_lookahead_catch_clause(vardict),
+                        cpp.comment("// accept failure in lookahead"),
+                    ),
+                    cpp.statement(f"{cpp_loopvar}--"),
+                    cpp.statement(f"cpp_until_stop = {cond_str}"),
+                    get_lookahead_seekg_statement(vardict),
+                ]
+            )
+        )
+    )
+    code += cpp.close_block()
+    code += cpp.pureif(condition="cpp_until_stop", code=cpp.statement("break"))
+    return code
+
+
+def _until_condition_str(until_cond, vardict):
+    # true if the condition holds or if one of its variables is not
+    # available (missing variable ends the loop)
+    cond_str = logical_expr2cppstr(until_cond, vardict)
+    checks = []
+    for node in _iter_if_conditions(until_cond):
+        vs = set()
+        for child in (node.children[0], node.children[2]):
+            vs.update(get_variables_in_expr(child))
+        for v in sorted(vs):
+            indices = [
+                cpp_varops_query.get_idxstr(v, i, vardict)
+                for i in range(len(v.indices))
+            ]
+            checks.append(cpp_varops_query.did_read_var(v, vardict, indices))
+    if len(checks) == 0:
+        return cond_str
+    return "(!(" + cpp.logical_and(checks) + ") || " + cond_str + ")"
+
+
+def _iter_if_conditions(node):
+    if isinstance(node, Tree):
+        if node.data == "if_condition":
+            yield node
+        else:
+            for child in node.children:
+                yield from _iter_if_conditions(child)
 
 def generate_code_for_stop(node, vardict):
     stop_msg_outer_node = get_child(node, "escaped_stop_message")

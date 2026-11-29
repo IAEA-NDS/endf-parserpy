@@ -1,6 +1,6 @@
 # Design Note — Semantic recipes for the GENDF flavors
 
-Status: **proposal for discussion** (D. L. Aldama; to be discussed with G. Schnabel)
+Status: **implemented on the branch, for review by G. Schnabel** (D. L. Aldama)
 Branch: `gendf_semantic` (from 0.19.0)
 Replaces: the generic `ANS[i,it,iz,il]` recipes of the experimental `gendf` flavor (0.19.0)
 
@@ -124,20 +124,28 @@ recipe (spectrum + production + cross section records) and MF3 none.
 - Recipes gendf (vector MF3; photon vector MF12/MF13; MF5 MT18/MT455;
   matrix MF6/MF16/MF21-26) and gamendf (MF1/MT451, MF23, MF26).
 - `until <cond> [lookahead=n]`: grammar text, recipe parser, Python
-  interpreter (cycle_repeat_loop, _until_with_lookahead); a repeat loop in
-  the lookahead of an `if` ends when the lookahead is exhausted.  The C++
-  code generator raises NotImplementedError (to do).
-- Checked with the Python parser (preserve_value_strings=True, written back
-  byte for byte): the 8 test tapes, JEFF-3.3 B GENDF, FENDL-3.2d .gam
-  (192/192), FENDL-3.2d .g (192/192, among them 35 tapes with the
-  constant-spectrum records: MF6/MT18 fission neutrons, MF16/MT18 fission
-  photons, MF16/MT102 capture photons; 36 IG=0 and 1721 IG2LO=0 records).
-- The rest of the test suite (Python parser, without the C++ module) gives
-  the same results as 0.19.0 except the expected ones: the list of flavors
-  (gamendf added) and the tests that run the C++ code generator on the
-  recipes with `until ... [lookahead=n]` (NotImplementedError).
-- Not yet adapted: tests/test_gendf_flavor.py, the guide gendf_files.rst,
-  the CHANGELOG, the C++ module (gendf is built into it).
+  interpreter (cycle_repeat_loop, _until_with_lookahead) and C++ code
+  generator (generate_code_for_repeat_loop, _until_lookahead_code).  A
+  repeat loop within the lookahead of an `if` ends when the lookahead is
+  exhausted (both parsers; the C++ code read further records as headers
+  before).  The C++ writer evaluates an `if` lookahead with a default
+  -99999 for an absent array element, so the conditions before the matrix
+  loops are written `IG2LO[1] > 0` (not `!= 0`).
+- Tests: tests/test_gendf_flavor.py rewritten (both flavors, both
+  parsers), tests/test_until_lookahead.py new, flavor lists and generator
+  golden counts updated, the GAMINR test tape read with gamendf in
+  test_cli_section_edits, test_section_edits, test_endfpath_sections.
+  Whole suite with the C++ module: all pass (the `lark` package is needed
+  for the query tests, as before).
+- Guide gendf_files.rst rewritten (both flavors, variables, indices,
+  example building a matrix with PROD x SPEC); format_extensions.rst:
+  section "Loops that end by reading ahead"; CHANGELOG (Unreleased);
+  tools/check_gendf_roundtrip.py: --endf_format auto|gendf|gamendf.
+- Checked: the 8 test tapes, JEFF-3.3 B GENDF and FENDL-3.2d (192 .g and
+  192 .gam) read and written back byte for byte with EndfParserPy and
+  EndfParserCpp; equal dictionaries of the two parsers (dict, list, numpy)
+  on the test tapes and on the 35 FENDL-3.2d tapes with constant-spectrum
+  records.
 
 ## 6. Open questions
 
@@ -154,11 +162,10 @@ recipe (spectrum + production + cross section records) and MF3 none.
        next record is not a production record (or after IG==NGI), then the
        loop of the normal rows; each loop its own counter from 1;
    (b) a counter variable incremented per record type (MATRIX[i-NP,j]).
-   Chosen (a), implemented in the Python interpreter on this branch (same
-   mechanism as the lookahead of `if`; a missing variable of the condition,
-   e.g. X[k+1] after the last record, ends the loop; on writing the
-   condition is evaluated with the dictionary).  To discuss: the semantics,
-   and the C++ code generator.
+   Chosen (a), implemented in both parsers on this branch (same mechanism
+   as the lookahead of `if`; a missing variable of the condition, e.g.
+   X[k+1] after the last record, ends the loop; on writing the condition is
+   evaluated with the dictionary).  To review: the semantics.
 2. Names (29 Nov 2026, DLA, confirmed):
    - IG=0 record: NG2SPEC, IG2LOSPEC, SPEC[j,iz,il] (group IG2LOSPEC+j-1);
    - production records, counter k: IGPROD[k], FLUXPROD[k,iz,il],

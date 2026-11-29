@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/11
+# Last modified:   2026/11/29
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -516,3 +516,26 @@ def write_fort_floats(vals, write_opts=None):
         in text fields of fixed width.
     """
     return "".join([float2fortstr(v, write_opts=write_opts) for v in vals])
+
+
+# DLA, IAEA, 2026/11/29: F form of a fractional IZAM (gendf flavor)
+def izam_fixed_form(val, write_opts=None):
+    """Return a fractional IZAM value with its F-form string.
+
+    GROUPR writes the IZAM field of a GENDF HEAD record as
+    ``ZZZAAA.SSS`` when a nuclide production is requested with
+    card 9a, and it uses F form with 4 decimals (``" 95242.0020"``)
+    so that the isomeric state is not lost. A value without a
+    fractional part is returned unchanged and is written in the
+    usual way. A value whose F form does not fit in the field is
+    also returned unchanged.
+    """
+    write_opts = {} if write_opts is None else write_opts
+    width = write_opts.get("width", 11)
+    fval = float(val)
+    if not isfinite(fval) or fval == int(fval):
+        return val
+    fstr = f"{fval:.4f}"
+    if len(fstr) > width:
+        return val
+    return EndfFloat(fval, fstr.rjust(width))

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/16
-# Last modified:   2026/11/17
+# Last modified:   2026/11/29
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -456,6 +456,85 @@ def test_nuclide_production_has_three_sections_with_same_mt():
         for k in range(3)
     ]
     assert zam == [0.0, 952420.0, 952422.0]
+
+
+def test_isomeric_production_izam():
+    # GROUPR card 9a: IZAM is ZA*10+LFS (mfd 10000000+), ZA (lfs=0) or
+    # ZZZAAA.SSS (izar, lfs/1000); Am-241 MT102 to Am-242 and Am-242m
+    zam = [
+        _section("am241_isomer_card9a.gendf", 3, 102, occurrence=k)["IZAM"]
+        for k in range(5)
+    ]
+    assert zam == pytest.approx([0.0, 952420.0, 952422.0, 95242.0, 95242.002])
+
+
+def test_izam_fixed_form_helper():
+    from endf_parserpy.interpreter.fortran_utils import izam_fixed_form
+
+    assert izam_fixed_form(952420.0) == 952420.0
+    assert izam_fixed_form(0.0) == 0.0
+    assert izam_fixed_form(95242.002).get_original_string() == " 95242.0020"
+    # an F form that does not fit in the field is not used
+    assert izam_fixed_form(1.0e12 + 0.5) == 1.0e12 + 0.5
+
+
+@pytest.mark.parametrize("cls", PARSERS)
+def test_izam_written_in_fixed_form(cls):
+    # without the original strings, a fractional IZAM is written in F
+    # form with 4 decimals, as by GROUPR, so that the level is not lost;
+    # the tape is written back byte for byte
+    path = TESTDATA / "am241_isomer_card9a.gendf"
+    parser = cls(endf_format="gendf")
+    material = parser.parsefile(str(path))
+    lines = parser.write(material)
+    heads = [line for line in _written_lines(lines, 3, 102) if line[75:80] == "    1"]
+    assert [line[11:22] for line in heads] == [
+        " 0.000000+0",
+        " 9.524200+5",
+        " 9.524220+5",
+        " 9.524200+4",
+        " 95242.0020",
+    ]
+    text = path.read_text(encoding="latin-1")
+    assert "\n".join(lines) + "\n" == text
+
+
+@pytest.mark.parametrize("cls", PARSERS)
+def test_izam_fixed_form_only_in_the_izam_field(cls):
+    # the same value in another field (ZA) is written in the standard form
+    path = TESTDATA / "am241_isomer_card9a.gendf"
+    parser = cls(endf_format="gendf")
+    material = parser.parsefile(str(path))
+    secs = [s for s in material if s["MF"] == 3 and s["IZAM"] == 95242.002]
+    assert len(secs) == 1
+    secs[0]["ZA"] = 95242.002
+    lines = parser.write(material)
+    heads = [line for line in _written_lines(lines, 3, 102) if line[75:80] == "    1"]
+    assert heads[-1][:22] == " 9.524200+4 95242.0020"
+
+
+def test_charged_particle_production():
+    # GROUPR mfd 31, 32, 35 (protons, deuterons, alphas) are written as
+    # MF21, MF22 and MF25 with the layout of the matrices
+    expected = {
+        (21, 5): 25,
+        (21, 600): None,
+        (21, 649): None,
+        (22, 5): None,
+        (25, 5): None,
+        (25, 800): None,
+    }
+    for (mf, mt), first_ig in expected.items():
+        sec = _section("fe56_charged_particles.gendf", mf, mt)
+        assert sec["MF"] == mf and sec["MT"] == mt
+        assert sec["ZA"] == 26056.0 and sec["IZAM"] == 0.0
+        assert sec["NL"] == 2 and sec["NZ"] == 1 and sec["NGI"] == 30
+        ig = [sec["IG"][i] for i in sorted(sec["IG"])]
+        assert ig[-1] == 30 and ig == sorted(ig)
+        for i in sec["IG"]:
+            assert len(sec["MATRIX"][i]) == sec["NG2"][i] - 1
+        if first_ig is not None:
+            assert ig[0] == first_ig
 
 
 @pytest.mark.parametrize("mode", ["list", "numpy"])

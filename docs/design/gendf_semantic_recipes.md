@@ -38,7 +38,12 @@ of the `errorr` recipes (MF1/MT451, MF3, MF33).
 5. **IZAM** in the HEAD of every `gendf` section (real, C2 field), 0.0 when not
    used. GROUPR writes `scr(2)=izam`: ZA*10+isomer for nuclide production
    (mfd = 1zzzaaam..4zzzaaam, written as MF3), ZZZAAA.SSS (`fzam`) with card9a,
-   -1 for fission products (mfd=40000000), 0 otherwise.  Checked on the
+   -1 for fission products (mfd=40000000), 0 otherwise.  GROUPR writes a
+   fractional IZAM in F form with 4 decimals (`" 95242.0020"`); both writers
+   do the same for the IZAM field only (`izam_fixed_form` in
+   `interpreter/fortran_utils.py`, `cpp_write_izam_field` in the C++ writer,
+   used by the code generator for a field holding only the variable IZAM),
+   so that the level survives writing from values (DLA, 29 Nov 2026).  Checked on the
    FENDL-3.2d .g tapes: 26 378 MF3/MF6/MF16 sections, all 0.0.  The manual
    says "AWR" there, the code does not write it.  `gamendf`: AWR (GAMINR
    writes the AWR, e.g. Fe-56 5.536730+1 on the FENDL .gam tapes).

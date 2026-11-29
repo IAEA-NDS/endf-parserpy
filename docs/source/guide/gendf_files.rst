@@ -198,7 +198,11 @@ of a GENDF tape.
 **HEAD record of the other sections:** ``ZA``, ``IZAM`` (``gamendf``:
 ``AWR``), ``NL``, ``NZ``, ``LRFLAG``, ``NGI``. ``IZAM`` is 0.0 except
 for nuclide production: ZA*10+isomer (zzzaaam), ZZZAAA.SSS with the
-level number (input card 9a), or -1 for fission products.
+level number (input card 9a), or -1 for fission products. A value
+with a fractional part (ZZZAAA.SSS) is written in F form with 4
+decimals, as by GROUPR (``" 95242.0020"``), so that the level is not
+lost; other values of ``IZAM`` and all other fields are written as
+usual.
 
 **Cross sections, MF3** (``gendf``): ``IG[i]``, ``NG2[i]``,
 ``IG2LO[i]``, ``FLUX[i,iz,il]``, ``SIGMA[i,iz,il]``, and for the ratio

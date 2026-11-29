@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - MF5: MT18 `NG2`, `IG2LO`, `CHI`; MT455 `LAMBDA`, `CHID`.
   - MF6, MF16, MF21 to MF26, and MF12, MF13: the spectrum record (`IG=0`: `IGSPEC`, `NG2SPEC`, `IG2LOSPEC`, `SPEC`), the production records (`IG2LO=0`: `IGPROD`, `IG2LOPROD`, `FLUXPROD`, `PROD`) and the matrix records (`IG`, `NG2`, `IG2LO`, `FLUX`, `MATRIX`; MF12, MF13: `SIGMA`), each kind with its own index; the loop over the production records ends by `until ... [lookahead=1]`.
   - `IZAM` in the HEAD record of every section (0.0 except for nuclide production); the key `AWR` of MF23 and MF26 is now in the flavor `gamendf`.
+  - A fractional `IZAM` (ZZZAAA.SSS, GROUPR card 9a) is written in F form with 4 decimals, as by GROUPR (`" 95242.0020"`), by both parsers; before, it was written as `9.524200+4` and the level was lost. Only the `IZAM` field of the gendf recipes is affected, and a value with its original string is written as read.
+  - New test tapes: Am-241 MF3/MT102 with the five forms of `IZAM` (card 9a) and Fe-56 with proton, deuteron and alpha production (MF21, MF22, MF25).
   - The guide page *GENDF files* and `tools/check_gendf_roundtrip.py` (option `--endf_format auto|gendf|gamendf`) cover both flavors.
 - A `repeat` loop within the lookahead of an `if` statement ends when the records of the lookahead have been read (`EndfParserPy` and the C++ code generator); before, the C++ code read further records as headers and failed, and `EndfParserPy` evaluated the condition for records not read.
 

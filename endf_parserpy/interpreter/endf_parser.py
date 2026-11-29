@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/18
+# Last modified:   2026/11/29
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -24,8 +24,12 @@ from endf_parserpy.utils.tree_utils import (
     is_tree,
     get_child,
     get_child_value,
+    get_name,
     retrieve_value,
+    reconstruct_tree_str,
 )
+from endf_parserpy.utils.math_utils import EndfFloat
+from .fortran_utils import izam_fixed_form
 from endf_parserpy.utils.accessories import EndfDict, EndfPath
 from .endf_mappings import (
     map_cont_dic,
@@ -155,6 +159,18 @@ def _annotate_tree(tree, raise_error=False):
         return False
     return True
 
+
+
+# DLA, IAEA, 2026/11/29: F form of a fractional IZAM in the gendf flavor
+def _izam_to_fixed_form(head_line_node, head_dic, write_opts):
+    fields = get_child(head_line_node, "record_fields").children
+    exprs = [f for f in fields if get_name(f, nofail=True) == "expr"]
+    if len(exprs) < 2 or reconstruct_tree_str(exprs[1]) != "IZAM":
+        return
+    val = head_dic["C2"]
+    if isinstance(val, EndfFloat) and val.get_original_string() != "":
+        return
+    head_dic["C2"] = izam_fixed_form(val, write_opts)
 
 class EndfParserPy(EndfParserBase):
     """Class for parsing and writing ENDF-6 formatted data.
@@ -502,6 +518,10 @@ class EndfParserPy(EndfParserBase):
         if recipes is None:
             recipes = get_recipe_dict(endf_format)
         check_recipes(recipes, tape_structure)
+        # DLA, IAEA, 2026/11/29: in the gendf flavor, a fractional IZAM
+        # (ZZZAAA.SSS, GROUPR card9a) is written in F form with 4 decimals,
+        # as NJOY does, so that the isomeric level is not lost
+        self._izam_fixed_form = endf_format == "gendf"
         self.tape_structure = tape_structure
         self.material_form = material_form
         self.tree_dic = get_recipe_parsetree_dic(recipes)
@@ -776,6 +796,8 @@ class EndfParserPy(EndfParserBase):
                 logger=self.logger,
             )
             head_dic.update(get_ctrl(self.datadic))
+            if self._izam_fixed_form:
+                _izam_to_fixed_form(tree, head_dic, self.write_opts)
             newlines = write_head(head_dic, with_ctrl=True, write_opts=self.write_opts)
             self.lines += newlines
 

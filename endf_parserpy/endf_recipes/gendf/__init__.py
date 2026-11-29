@@ -1,35 +1,32 @@
 from ..utils import defdic
 
-# GENDF tapes of the NJOY2016 modules GROUPR and GAMINR
+# GENDF tapes of the NJOY2016 module GROUPR (GAMINR tapes: flavor gamendf)
 from .endf_recipe_mf0_mt0 import ENDF_RECIPE_MF0_MT0
 from .endf_recipe_mf1_mt451 import ENDF_RECIPE_MF1_MT451
-from .endf_recipe_groupwise import (
-    ENDF_RECIPE_GROUPWISE,
-    ENDF_RECIPE_GROUPWISE_AWR,
-    groupwise_recipe,
-)
+from .endf_recipe_vector import vector_recipe
+from .endf_recipe_mf5 import ENDF_RECIPE_MF5_MT18, ENDF_RECIPE_MF5_MT455
+from .endf_recipe_matrix import matrix_recipe
 
-# the MF numbers that GROUPR (3, 5, 6, 12, 13, 16, 21 to 26) and GAMINR
-# (23, 26) write
-GROUPWISE_MF = (3, 5, 6, 12, 13, 16, 21, 22, 24, 25)
-GROUPWISE_AWR_MF = (23, 26)
+# the MF numbers that GROUPR writes: cross sections (MF3, MF12, MF13),
+# spectra (MF5) and transfer matrices (MF6, MF16, MF21 to MF26)
+VECTOR_MF = (3, 12, 13)
+MATRIX_MF = (6, 16, 21, 22, 23, 24, 25, 26)
 
 endf_recipe_dictionary = {}
 defdic(endf_recipe_dictionary, (0, 0), ENDF_RECIPE_MF0_MT0)
 defdic(endf_recipe_dictionary, (1, 451), ENDF_RECIPE_MF1_MT451)
-for _mf in GROUPWISE_MF:
-    defdic(endf_recipe_dictionary, (_mf,), groupwise_recipe(ENDF_RECIPE_GROUPWISE, _mf))
-for _mf in GROUPWISE_AWR_MF:
-    defdic(
-        endf_recipe_dictionary, (_mf,), groupwise_recipe(ENDF_RECIPE_GROUPWISE_AWR, _mf)
-    )
+for _mf in VECTOR_MF:
+    defdic(endf_recipe_dictionary, (_mf,), vector_recipe(_mf))
+defdic(endf_recipe_dictionary, (5, 18), ENDF_RECIPE_MF5_MT18)
+defdic(endf_recipe_dictionary, (5, 455), ENDF_RECIPE_MF5_MT455)
+for _mf in MATRIX_MF:
+    defdic(endf_recipe_dictionary, (_mf,), matrix_recipe(_mf))
 
 # The tape structure of the flavor (see endf_parserpy.utils.tape_structure),
-# as the NJOY2016 modules GROUPR and GAMINR write their tapes:
+# as the NJOY2016 module GROUPR writes its tapes:
 # - the sections come in the order of the input cards, not in ascending
-#   order, and MF23 and MF26 alternate (GROUPR: the loop over the
-#   reactions in subroutine groupr, which reads a card `mfd mtd` for each
-#   section; GAMINR: the same, or its built-in list mflst/mtlst);
+#   order (the loop over the reactions in subroutine groupr, which reads a
+#   card `mfd mtd` for each section);
 # - a section MF/MT may occur several times in a material: GROUPR writes
 #   the production of each product nuclide as an MF3 section with the MT
 #   of the reaction (mfh=3 for mfd>=10000000), and maps mfd=8 to MF6,

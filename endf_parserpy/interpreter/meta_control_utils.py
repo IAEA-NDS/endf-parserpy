@@ -11,6 +11,7 @@
 
 import traceback
 import logging
+from endf_parserpy.recipe_parser.tree import Tree
 from endf_parserpy.utils.tree_utils import (
     get_child,
     get_child_value,
@@ -26,6 +27,7 @@ from .endf_mapping_utils import (
     get_varname,
 )
 from .lookahead_management import (
+    in_lookahead,
     perform_lookahead,
     restore_after_failed_lookahead,
     undo_lookahead_changes,
@@ -237,6 +239,8 @@ def cycle_repeat_loop(
     loop_vars,
     parse_opts,
     logger=None,
+    set_parser_state=None,
+    get_parser_state=None,
 ):
     assert tree.data == "repeat_loop"
     repeat_head = get_child(tree, "repeat_head")
@@ -265,20 +269,47 @@ def cycle_repeat_loop(
     if "array_forms" in parse_opts:
         _array_loop_actions(tree, datadic, loop_vars, parse_opts, True)
     repeat_tail = get_child(tree, "repeat_tail")
-    until_cond = get_child(get_child(repeat_tail, "if_head"), "disjunction")
+    until_head = get_child(repeat_tail, "if_head")
+    until_cond = get_child(until_head, "disjunction")
+    # `until <condition> [lookahead=n]` (DLA, IAEA, 29 Nov 2026): the
+    # condition may refer to the variables of the next iteration, e.g.
+    # `until X[k+1] != 0 [lookahead=1]`; see _until_with_lookahead
+    until_lookahead = get_child(repeat_tail, "lookahead_option", nofail=True)
 
     loopvar = start
     while True:
         loop_vars[varname] = loopvar
         tree_handler(repeat_body)
-        until_cond_truthval = determine_truthvalue(
-            until_cond,
-            datadic,
-            loop_vars,
-            parse_opts,
-            missing_as_false=False,
-            logger=logger,
-        )
+        # within the lookahead of an enclosing `if`, the body is no longer
+        # executed once the lookahead is exhausted: end the loop instead of
+        # evaluating the condition for records that were not read
+        # (DLA, IAEA, 29 Nov 2026)
+        if in_lookahead(loop_vars) and loop_vars["__lookahead"] <= 0:
+            break
+        if until_lookahead is not None:
+            until_cond_truthval = _until_with_lookahead(
+                until_head,
+                until_lookahead,
+                repeat_body,
+                varname,
+                loopvar,
+                tree_handler,
+                datadic,
+                loop_vars,
+                parse_opts,
+                set_parser_state,
+                get_parser_state,
+                logger,
+            )
+        else:
+            until_cond_truthval = determine_truthvalue(
+                until_cond,
+                datadic,
+                loop_vars,
+                parse_opts,
+                missing_as_false=False,
+                logger=logger,
+            )
         if until_cond_truthval:
             break
         loopvar += 1
@@ -292,6 +323,85 @@ def cycle_repeat_loop(
             + f" ({varname} start: {start} and stop: {loopvar})",
         )
 
+
+
+def _until_with_lookahead(
+    until_head,
+    lookahead_option,
+    repeat_body,
+    varname,
+    loopvar,
+    tree_handler,
+    datadic,
+    loop_vars,
+    parse_opts,
+    set_parser_state,
+    get_parser_state,
+    logger,
+):
+    """Evaluate the condition of `until <condition> [lookahead=n]`.
+
+    Reading (DLA, IAEA, 29 Nov 2026): the body of the loop is executed
+    once more for the next value of the loop variable, as a lookahead of
+    n records (the same mechanism as for `if ... [lookahead=n]`: the
+    mismatches are ignored, a control record ends the lookahead, and all
+    changes are undone afterwards). The condition is then evaluated with
+    the loop variable of the current iteration, so that it can refer to
+    the variables of the current record (`X[k]`) and of the next one
+    (`X[k+1]`). The loop ends if the condition is true, or if one of its
+    variables is not available: there is no next record of this kind.
+    Writing: there is no record to read ahead; the condition is evaluated
+    with the variables of the dictionary, a missing one (`X[k+1]` after
+    the last element) again ending the loop. Within the lookahead of an
+    enclosing `if`, the loop ends when the lookahead is exhausted.
+    """
+    disj = get_child(until_head, "disjunction")
+    if in_lookahead(loop_vars):
+        if loop_vars["__lookahead"] <= 0:
+            return True
+        return _truthvalue_missing_as_true(disj, datadic, loop_vars, parse_opts, logger)
+    rwmode = "read" if get_parser_state is None else get_parser_state()["rwmode"]
+    if rwmode != "read":
+        return _truthvalue_missing_as_true(disj, datadic, loop_vars, parse_opts, logger)
+    lookahead_tree = Tree(
+        "if_statement",
+        [until_head, lookahead_option, Tree("if_body", list(repeat_body.children))],
+    )
+    loop_vars[varname] = loopvar + 1
+    la_datadic, la_loop_vars, orig_parser_state = perform_lookahead(
+        lookahead_tree,
+        tree_handler,
+        datadic,
+        loop_vars,
+        parse_opts,
+        set_parser_state,
+        get_parser_state,
+        logger=logger,
+    )
+    la_loop_vars[varname] = loopvar
+    try:
+        truthval = _truthvalue_missing_as_true(
+            disj, la_datadic, la_loop_vars, parse_opts, logger
+        )
+    except BaseException:
+        restore_after_failed_lookahead(
+            orig_parser_state, set_parser_state, get_parser_state
+        )
+        raise
+    undo_lookahead_changes(
+        la_datadic, la_loop_vars, orig_parser_state, set_parser_state
+    )
+    loop_vars[varname] = loopvar
+    return truthval
+
+
+def _truthvalue_missing_as_true(disj, datadic, loop_vars, parse_opts, logger):
+    try:
+        return determine_truthvalue(
+            disj, datadic, loop_vars, parse_opts, missing_as_false=False, logger=logger
+        )
+    except (VariableNotFoundError, UnavailableIndexError):
+        return True
 
 def eval_if_condition(
     if_condition, datadic, loop_vars, parse_opts, missing_as_false=False, logger=None

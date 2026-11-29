@@ -1,0 +1,129 @@
+# Design Note — Semantic recipes for the GENDF flavors
+
+Status: **under discussion** (D. L. Aldama; to be discussed with G. Schnabel)
+Branch: to be created from 0.19.0 (not yet)
+Replaces: the generic `ANS[i,it,iz,il]` recipes of the experimental `gendf` flavor (0.19.0)
+
+## 1. Goal
+
+The recipes themselves give the physical meaning of each value, as the NJOY2016
+manual (GROUPR, section 8.17 "GENDF Output") describes it, so that a user reads
+FLUX, SIGMA, RATIO, MATRIX, ... directly instead of decoding positions of `ANS`.
+One recipe file per MF, with the header, comments and `# var` lines in the style
+of the `errorr` recipes (MF1/MT451, MF3, MF33).
+
+## 2. Decisions taken (29 Nov 2026)
+
+1. **Two flavors.** `gendf` for GROUPR tapes and `gamendf` for GAMINR tapes
+   (normally different tapes). MF23/MF26 mean different things in each
+   (GROUPR: triton and residual production matrices; GAMINR: photo-atomic
+   cross sections and matrices).
+2. **The recipes are replaced** (the 0.19.0 `gendf` flavor is experimental).
+3. **Names as in the NJOY manual:** FLUX, SIGMA, RATIO, MATRIX, LAMBDA, CHID;
+   SPECTRUM and PRODUCTION for the special records of section 8.6 (IG=0
+   spectrum record, IG2LO=0 production records), as the user expects from the
+   NJOY manual (DLA, 29 Nov 2026).
+4. **The variant is chosen inside one recipe per MF by reading ahead**
+   (`if ... [lookahead=1]`), as in the ENDF-6 recipes of MF32/MF33, never by a
+   list of MT numbers ("today these are the ratios, tomorrow others"):
+   - MF3: `NG2[i] == 3` -> FLUX, RATIO, SIGMA; else FLUX, SIGMA.
+     Checked: displa forces ilo=2 and keeps ihi>=3 for ratio quantities
+     (sigma=0 is replaced by `big`), so every ratio record has NG2=3, also the
+     last-group record; vectors always NG2=2.  FENDL-3.2d (192 .g tapes):
+     MT251/252/253 121 344 records all NG2=3; all other MF3 records (952 304,
+     incl. MT259) NG2=2.  MT452 (U-238 test tape) NG2=3.
+   - Matrices (MF6, MF16, MF21-MF26 of GROUPR): `IG == 0` (first record)
+     -> SPECTRUM, read before the loop; in the loop `IG2LO[i] == 0`
+     [lookahead=1] -> FLUX, PRODUCTION; else FLUX, MATRIX (see section 3).
+5. **IZAM** in the HEAD of every `gendf` section (real, C2 field), 0.0 when not
+   used. GROUPR writes `scr(2)=izam`: ZA*10+isomer for nuclide production
+   (mfd = 1zzzaaam..4zzzaaam, written as MF3), ZZZAAA.SSS (`fzam`) with card9a,
+   -1 for fission products (mfd=40000000), 0 otherwise.  Checked on the
+   FENDL-3.2d .g tapes: 26 378 MF3/MF6/MF16 sections, all 0.0.  The manual
+   says "AWR" there, the code does not write it.  `gamendf`: AWR (GAMINR
+   writes the AWR, e.g. Fe-56 5.536730+1 on the FENDL .gam tapes).
+6. **No special names for heating or damage:** MF3 MT301/443/444 (GROUPR) and
+   MF23 MT525/621 (GAMINR) keep SIGMA; the `# var` says that it is the KERMA,
+   damage energy or heating in eV-b.  One rule per MF.
+7. **gamendf:** MF1/MT451; MF23 one vector rule (FLUX, SIGMA) for all MT;
+   MF26 one matrix rule (FLUX, MATRIX); first field of the LIST records 0
+   (no temperature); GAMINR removes the heating column(s) of MF26 before
+   writing (two for MT504); MT516 P0 only.
+
+## 3. Indexing: continuous indices (29 Nov 2026, DLA)
+
+The arrays are indexed by **continuous** indices, record i = 1, 2, ... and
+position j = 1..NG2[i]-1 (or 1..NG2[i]), as COV[i,j] of the `errorr` MF33
+recipe, and the user moves in the matrix with the stored IG[i], NG2[i],
+IG2LO[i] (and NGI, NGN/NGG of MF1/MT451), not by group numbers used as keys.
+
+Reason (checked with a prototype): indexing by the group number read from the
+record (FLUX[IG[i],..], MATRIX[IG[i],ig2,..]) parses and writes back, but the
+indices are not continuous (groups below threshold or all-zero are not
+written; the secondary groups start at IG2LO).  With `array_type="numpy"` the
+arrays then become Python lists padded with None (U-238 MF6/MT2: FLUX a list of
+30 with 27 None), not numpy arrays.  Continuous indices give proper arrays and
+follow the convention of the other recipes.
+
+Intended form (29 Nov 2026, DLA): the data stay as GENDF gives them, in
+continuous arrays; the parser does not build matrices (endf-userpy does).
+
+- vector:   FLUX[i,iz,il], SIGMA[i,iz,il]                 (group IG[i])
+- ratio:    FLUX[i,iz,il], RATIO[i,iz,il], SIGMA[i,iz,il]
+- matrix:   FLUX[i,iz,il], MATRIX[i,j,iz,il], j=1..NG2[i]-1 (normal rows;
+            secondary group IG2LO[i]+j-1).
+- production: FLUX[i,iz,il], PRODUCTION[i,iz,il] for the records with
+            IG2LO[i]=0 (NG2[i]=2): production cross section of group IG[i];
+            its matrix row is PRODUCTION times SPECTRUM (built in endf-userpy).
+- spectrum: the IG=0 record, read once before the loop of the records
+            (lookahead IG==0), its parameters as scalars (names to be chosen,
+            e.g. NG2SP, IG2LOSP) and SPECTRUM[j,iz,il], j=1..NG2SP (group
+            IG2LOSP+j-1).  It is not counted in i, so FLUX[i] has no gap.
+- MF5: MT18 CHI[j]; MT455 LAMBDA[k], CHID[k,j]
+
+Production and matrix records share the record counter i (DLA decision, to
+follow the NJOY manual): the number of production records cannot be known
+before reading them (GROUPR writes the spectrum record IG=0 before the group
+loop, then the production records of groups 1..jconst, IG2LO=0, NG2=2, then the
+normal rows; jconst is computed in getff from econst, the energy where the
+E-dependence of the spectrum begins, and is not written on the tape), and the
+grammar has no lookahead in `until` for a second loop.  So PRODUCTION[i] is
+continuous for i=1..NP (the production records come first) and MATRIX[i,..]
+starts at i=NP+1; FLUX[i], IG[i], IG2LO[i], NG2[i] are continuous for all
+records.  With array_type="numpy", MATRIX is a list (it is ragged anyway, NG2
+varies per row) whose first NP entries are None.
+
+The header comments of each recipe explain all indices (i, j, iz, il), the
+group of record i (IG[i]), the secondary group (IG2LO[i]+j-1), the production
+records and the energies (EGN/EGG of MF1/MT451).
+
+## 4. Open questions
+
+1. **Separate counters for PRODUCTION and MATRIX** (DLA wants both continuous
+   from 1, as COV[i,j] of ERRORR, the user building the matrix from IG, IG2LO,
+   NG2, as in Fortran with two counters np, nm).  The recipe language has no
+   counter statement (`:=` is an abbreviation, substituted at each use), the
+   `repeat` has one counter for all records, and a `for` loop needs the number
+   of production records before the loop, which is not on the tape (jconst is
+   internal to GROUPR; the spectrum record gives only the secondary-group
+   range of the spectrum).  Needs a small grammar extension, to be discussed
+   with G. Schnabel:
+   (a) `until <cond> [lookahead=1]`: a production loop that stops when the
+       next record is not a production record (or after IG==NGI), then the
+       loop of the normal rows; each loop its own counter from 1;
+   (b) a counter variable incremented per record type (MATRIX[i-NP,j]).
+   Preferred (a): same mechanism as the lookahead of `if`; on writing the
+   number of records is len(PRODUCTION).  Python interpreter and C++ code
+   generator.
+2. Names (29 Nov 2026, DLA; SPEC/PROD to be confirmed):
+   - IG=0 record: NG2SPEC, IG2LOSPEC, SPEC[j,iz,il] (group IG2LOSPEC+j-1);
+   - production records, counter k: IGPROD[k], FLUXPROD[k,iz,il],
+     PROD[k,iz,il]; NG2=2 and IG2LO=0 fixed in the recipe (checked on read);
+   - normal rows, counter i: IG[i], NG2[i], IG2LO[i], FLUX[i,iz,il],
+     MATRIX[i,j,iz,il];
+   - MF3: IG[i], IG2LO[i], FLUX, SIGMA (+ RATIO); NG2 fixed (2 or 3);
+   - MF5: MT18 NG2, IG2LO, CHI[j] (manual: "fission chi by short-cut
+     method", mfd=5); MT455 LAMBDA[k], CHID[k,j].
+   SPEC/PROD follow GROUPR (array prod, listing labels "spec" and "prod",
+   displa comments "constant spectra"/"constant productions"); the manual
+   (8.6, 8.17) only says "spectrum" and "production cross section".

@@ -1092,6 +1092,8 @@ class EndfParserPy(EndfParserBase):
             self.loop_vars,
             self.parse_opts,
             logger=self.logger,
+            set_parser_state=self.set_parser_state,
+            get_parser_state=self.get_parser_state,
         )
 
     def process_if_clause(self, tree):

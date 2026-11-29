@@ -1080,6 +1080,12 @@ def generate_code_for_repeat_loop(node, vardict):
     repeat_body = get_child(node, "repeat_body")
     repeat_tail = get_child(node, "repeat_tail")
     until_cond = get_child(repeat_tail, "if_head")
+    if get_child(repeat_tail, "lookahead_option", nofail=True) is not None:
+        # proposal of the branch gendf_semantic (DLA, IAEA, 29 Nov 2026):
+        # implemented in the Python interpreter (cycle_repeat_loop) only
+        raise NotImplementedError(
+            "`until ... [lookahead=n]` is not yet supported by the C++ code generator"
+        )
 
     varassign = get_child(repeat_head, "repeat_varassign")
     loopvar_node = get_child(varassign, "VARNAME")

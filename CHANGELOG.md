@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Recipe language: `until <condition> [lookahead=n]` ends a `repeat` loop by reading ahead. When reading, the body of the loop is executed once more for the next value of the loop variable, as a lookahead of `n` records (as for `if ... [lookahead=n]`: lenient checks, changes undone), and the condition is evaluated with the loop variable of the current iteration, so that it can refer to the variables of the current (`X[k]`) and of the next (`X[k+1]`) record. The loop ends if the condition is true or if one of its variables is not available (no next record of this kind); when writing, the condition is evaluated with the dictionary, a missing variable again ending the loop. A block of records whose number is not given gets in this way a counter of its own starting at 1. Implemented in the recipe parser, `EndfParserPy` and the C++ code generator (`EndfParserCpp`); described in the guide page *Extending the ENDF-6 format*.
+- Flavor `gamendf` (experimental) for the GENDF tapes of the NJOY2016 module GAMINR (photo-atomic data): MF1/MT451 (`ZA`, `AWR`, `NTW`, `NGN`, `TITLE`, `SIGZ`, `EGN`), MF23 (`FLUX`, `SIGMA`, one rule for all MT numbers, MT525/621 the heating) and MF26 (`FLUX`, `MATRIX`), `AWR` in the HEAD record. The MF23 and MF26 of GAMINR (photo-atomic cross sections and matrices) and of GROUPR (triton and residual production matrices) have different meanings, so the tapes of the two modules are read with two flavors.
+
+### Changed
+
+- Flavor `gendf` (experimental, GROUPR tapes): the recipes give the data the names of the NJOY2016 manual (GROUPR, sections 8.6 and 8.17) instead of the generic array `ANS[i,it,iz,il]`, one recipe per MF and type, all arrays with continuous indices from 1 (the parser does not build the matrices; the comments of each recipe explain the indices):
+  - MF3: `IG`, `NG2`, `IG2LO`, `FLUX`, `SIGMA`, and `RATIO` for the ratio quantities, told apart by reading ahead `NG2` (3 for ratio quantities), not by MT numbers.
+  - MF5: MT18 `NG2`, `IG2LO`, `CHI`; MT455 `LAMBDA`, `CHID`.
+  - MF6, MF16, MF21 to MF26, and MF12, MF13: the spectrum record (`IG=0`: `IGSPEC`, `NG2SPEC`, `IG2LOSPEC`, `SPEC`), the production records (`IG2LO=0`: `IGPROD`, `IG2LOPROD`, `FLUXPROD`, `PROD`) and the matrix records (`IG`, `NG2`, `IG2LO`, `FLUX`, `MATRIX`; MF12, MF13: `SIGMA`), each kind with its own index; the loop over the production records ends by `until ... [lookahead=1]`.
+  - `IZAM` in the HEAD record of every section (0.0 except for nuclide production); the key `AWR` of MF23 and MF26 is now in the flavor `gamendf`.
+  - A fractional `IZAM` (ZZZAAA.SSS, GROUPR card 9a) is written in F form with 3 decimals, F11.3 (`"  95242.002"`), by both parsers; before, it was written as `9.524200+4` and the level was lost. As the level is divided by 1000, three decimals hold it, and the field always begins with a blank, also for Z >= 100, so that other codes read it safely (GROUPR writes 4 decimals, `" 95242.0020"`, the last always 0, which fill the field for Z >= 100). Only the `IZAM` field of the gendf recipes is affected; a tape read with `preserve_value_strings=True` is written back with its original strings, byte for byte as written by NJOY.
+  - New test tapes: Am-241 MF3/MT102 with the five forms of `IZAM` (card 9a) and Fe-56 with proton, deuteron and alpha production (MF21, MF22, MF25).
+  - The guide page *GENDF files* and `tools/check_gendf_roundtrip.py` (option `--endf_format auto|gendf|gamendf`) cover both flavors.
+- A `repeat` loop within the lookahead of an `if` statement ends when the records of the lookahead have been read (`EndfParserPy` and the C++ code generator); before, the C++ code read further records as headers and failed, and `EndfParserPy` evaluated the condition for records not read.
+
 ## [0.19.0] - 2026-11-19
 
 ### Added

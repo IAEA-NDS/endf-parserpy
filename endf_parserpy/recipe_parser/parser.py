@@ -384,7 +384,11 @@ class _Parser:
         head = Tree(_R.repeat_head, children)
         body = Tree(_R.repeat_body, self._statements())
         until = self._lit("until", "UNTIL")
-        tail = Tree(_R.repeat_tail, [until, self._if_head()])
+        tail_children = [until, self._if_head()]
+        # `until <condition> [lookahead=n]` (DLA, IAEA, 29 Nov 2026)
+        if self._peek("["):
+            tail_children.append(self._lookahead_option())
+        tail = Tree(_R.repeat_tail, tail_children)
         return Tree(_R.repeat_loop, [head, body, tail, self._newline()])
 
     def _if_clause(self):
@@ -401,15 +405,18 @@ class _Parser:
     def _if_statement(self, keyword, ttype, rule):
         children = [self._lit(keyword, ttype), self._if_head()]
         if self._peek("["):
-            lsqb = self._lit("[", "LSQB")
-            look = self._lit("lookahead", "LOOKAHEAD")
-            eq = self._lit("=", "EQUAL")
-            expr = self._expr()
-            rsqb = self._lit("]", "RSQB")
-            children.append(Tree(_R.lookahead_option, [lsqb, look, eq, expr, rsqb]))
+            children.append(self._lookahead_option())
         children.append(self._lit(":", "COLON"))
         children.append(Tree(_R.if_body, self._statements()))
         return Tree(rule, children)
+
+    def _lookahead_option(self):
+        lsqb = self._lit("[", "LSQB")
+        look = self._lit("lookahead", "LOOKAHEAD")
+        eq = self._lit("=", "EQUAL")
+        expr = self._expr()
+        rsqb = self._lit("]", "RSQB")
+        return Tree(_R.lookahead_option, [lsqb, look, eq, expr, rsqb])
 
     def _stop_line(self):
         children = [self._lit("stop", "STOP"), self._lit("(", "LPAR")]

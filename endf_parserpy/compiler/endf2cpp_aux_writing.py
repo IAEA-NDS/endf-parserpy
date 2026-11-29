@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/18
-# Last modified:   2026/10/25
+# Last modified:   2026/11/29
 # License:         MIT
 # Copyright (c) 2024 International Atomic Energy Agency (IAEA)
 #
@@ -47,6 +47,17 @@ def set_numeric_field(linevar, fieldpos, dtype, value, write_opts):
     cpp_dtype = map_dtype(dtype)
     code = cpp.statement(
         f"cpp_write_field<{cpp_dtype}>({linevar}, {fieldpos}, {value}, {write_opts})"
+    )
+    return code
+
+
+# DLA, IAEA, 2026/11/29: the IZAM field of the gendf recipes (the only
+# recipes with a variable of this name) is written in F form with 3
+# decimals (F11.3) if its value has a fractional part
+def set_izam_field(linevar, fieldpos, dtype, value, write_opts):
+    cpp_dtype = map_dtype(dtype)
+    code = cpp.statement(
+        f"cpp_write_izam_field<{cpp_dtype}>({linevar}, {fieldpos}, {value}, {write_opts})"
     )
     return code
 

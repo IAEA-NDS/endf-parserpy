@@ -288,3 +288,50 @@ both and generates the end records by the tape structure. The functions
 :func:`~endf_parserpy.to_list_form`, :func:`~endf_parserpy.to_dict_form`
 and :func:`~endf_parserpy.section_label` convert between the forms; the
 nested form cannot hold two sections with the same MF and MT numbers.
+
+
+Loops that end by reading ahead
+-------------------------------
+
+The number of records of a ``repeat`` loop need not be known: the loop
+ends when the condition after ``until`` is true. Usually this condition
+refers to the record just read, e.g. ``until IG[i] == NGI``. If the end
+of a block of records can only be recognized from the next record, the
+condition can be given a lookahead, as an ``if`` statement:
+
+.. code:: text
+
+    if KA[1] == 0 [lookahead=1]:
+        repeat [k=1]:
+            [MAT, 3, MT/ 0.0, 0.0, KA[k], 0, 1, IDA[k]/ A[k]] LIST
+        until IDA[k] == NLAST or KA[k+1] != 0 [lookahead=1]
+    endif
+    if KB[1] > 0 [lookahead=1]:
+        repeat [i=1]:
+            [MAT, 3, MT/ 0.0, 0.0, KB[i], 0, 1, IDB[i]/ B[i]] LIST
+        until IDB[i] == NLAST
+    endif
+
+When reading, the body of the loop is executed once more for the next
+value of the loop variable, as a lookahead of the given number of
+records (the records are read with the lenient checks of a lookahead and
+all changes are undone afterwards). The condition is then evaluated with
+the loop variable of the current iteration, so that it can refer to the
+variables of the current record (``KA[k]``) and of the next one
+(``KA[k+1]``). The loop ends if the condition is true, or if one of its
+variables is not available, e.g. ``KA[k+1]`` when there is no next
+record of this kind. When writing, there is no record to read ahead: the
+condition is evaluated with the variables of the dictionary, and a
+missing ``KA[k+1]`` after the last element again ends the loop. In this
+way, each block of records gets its own counter starting at 1, although
+the number of records of a block is not given anywhere (the GENDF
+flavor uses this for the production records and the matrix records of a
+section, see :doc:`GENDF files <gendf_files>`).
+
+A loop within the lookahead of an ``if`` statement ends when the records
+of the lookahead have been read. When writing, the C++ parser evaluates
+the condition of an ``if`` with a lookahead with a negative default
+value for an element of an array that is absent from the dictionary;
+such a condition should therefore not be satisfied by a negative value,
+e.g. ``KB[1] > 0`` rather than ``KB[1] != 0`` (the Python parser
+treats a comparison with a missing variable as false).

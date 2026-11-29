@@ -108,7 +108,7 @@ repeat_loop : repeat_head repeat_body repeat_tail NEWLINE
 repeat_head : "repeat" ( "[" repeat_varassign "]" )? ":"
 repeat_varassign : VARNAME "=" expr
 repeat_body : (code_token | NEWLINE)*
-repeat_tail : "until" if_head
+repeat_tail : "until" if_head (lookahead_option)?
 
 // IF statement
 if_clause : if_statement elif_statement* else_statement? "endif"

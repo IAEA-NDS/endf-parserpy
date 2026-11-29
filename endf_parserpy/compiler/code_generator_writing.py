@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/17
+# Last modified:   2026/11/29
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -80,6 +80,7 @@ from .endf2cpp_aux_writing import (
     prepare_line_la,
     prepare_send_la,
     set_numeric_field,
+    set_izam_field,
     set_text_field,
     set_tab1_body,
     set_tab2_body,
@@ -155,7 +156,9 @@ def _get_numeric_field_wrapper(node, idx, dtype, vardict):
         )
         valcode = _convert_field_value(node, valcode, dtype, lenient=False)
         valcode, code = _bind_field_value(valcode)
-        code += set_numeric_field("cpp_draft_line", idx, dtype, valcode, "write_opts")
+        # DLA, IAEA, 2026/11/29: F form of a fractional IZAM (gendf)
+        setfun = set_izam_field if _is_izam_field(node, dtype) else set_numeric_field
+        code += setfun("cpp_draft_line", idx, dtype, valcode, "write_opts")
     else:
         # defaults are used in lookahead for if-condition evaluation
         # NOTE: not ideal to use precoded values instead of dealing
@@ -169,6 +172,20 @@ def _get_numeric_field_wrapper(node, idx, dtype, vardict):
         )
         valcode = _convert_field_value(node, valcode, dtype, lenient=True)
     return valcode, code
+
+
+# DLA, IAEA, 2026/11/29: a float field that holds only the variable IZAM,
+# which exists only in the gendf recipes
+def _is_izam_field(node, dtype):
+    if dtype != float:
+        return False
+    if not isinstance(node, Token):
+        node = convert_to_exprtree(node)
+    return (
+        isinstance(node, Token)
+        and node.value == "IZAM"
+        and not getattr(node, "indices", ())
+    )
 
 
 def _convert_field_value(node, valcode, dtype, lenient):

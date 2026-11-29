@@ -201,8 +201,10 @@ def test_insert_section_at_a_position(am241):
         material.insert_section(section, 9)
 
 
-def test_new_label_goes_after_the_last_smaller_label(gendf_parser, mode):
-    with EndfFile(H1_GAMINR, parser=gendf_parser, check_edits=mode) as ef:
+def test_new_label_goes_after_the_last_smaller_label(mode):
+    # a GAMINR tape: flavor gamendf
+    parser = EndfParserPy(endf_format="gamendf")
+    with EndfFile(H1_GAMINR, parser=parser, check_edits=mode) as ef:
         material = ef[0]
         before = material.sections()
         assert before == [
@@ -225,7 +227,7 @@ def test_new_label_goes_after_the_last_smaller_label(gendf_parser, mode):
             (26, 504),
             (23, 525),
         ]
-        written = reread(ef, gendf_parser)[0]
+        written = reread(ef, parser)[0]
         assert [(s["MF"], s["MT"]) for s in written[1:]] == material.sections()
 
 

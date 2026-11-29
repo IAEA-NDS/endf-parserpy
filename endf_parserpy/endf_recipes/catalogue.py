@@ -5,6 +5,7 @@ from .jendl import endf_recipe_dictionary as jendl_recipes
 from .pendf import endf_recipe_dictionary as pendf_recipes
 from .errorr import endf_recipe_dictionary as errorr_recipes
 from .gendf import endf_recipe_dictionary as gendf_recipes
+from .gamendf import endf_recipe_dictionary as gamendf_recipes
 from .test import endf_recipe_dictionary as test_recipes
 from .endf6_ext import TAPE_STRUCTURE as endf6_ext_tape_structure
 from .endf6 import TAPE_STRUCTURE as endf6_tape_structure
@@ -12,6 +13,7 @@ from .jendl import TAPE_STRUCTURE as jendl_tape_structure
 from .pendf import TAPE_STRUCTURE as pendf_tape_structure
 from .errorr import TAPE_STRUCTURE as errorr_tape_structure
 from .gendf import TAPE_STRUCTURE as gendf_tape_structure
+from .gamendf import TAPE_STRUCTURE as gamendf_tape_structure
 from .test import TAPE_STRUCTURE as test_tape_structure
 
 
@@ -25,6 +27,7 @@ _FORMAT_DICT = {
     "pendf": pendf_recipes,
     "errorr": errorr_recipes,
     "gendf": gendf_recipes,
+    "gamendf": gamendf_recipes,
     "test": test_recipes,
 }
 
@@ -38,6 +41,7 @@ _TAPE_STRUCTURE_DICT = {
     "pendf": pendf_tape_structure,
     "errorr": errorr_tape_structure,
     "gendf": gendf_tape_structure,
+    "gamendf": gamendf_tape_structure,
     "test": test_tape_structure,
 }
 

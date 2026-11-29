@@ -143,11 +143,15 @@ def test_compare_equal_gendf_files(changed_am241):
     assert result.stdout == ""
 
 
-def test_compare_reports_a_different_order(tmp_path, parser):
+def test_compare_reports_a_different_order(tmp_path):
+    # a GAMINR tape: flavor gamendf
+    parser = EndfParserPy(endf_format="gamendf")
     material = parser.parsefile(str(H1_GAMINR))
     material[2], material[3] = material[3], material[2]
     swapped = write_list(parser, material, tmp_path / "swapped.gam")
-    result = run_cli(["compare", *GENDF, str(H1_GAMINR), str(swapped)])
+    result = run_cli(
+        ["compare", "--endf_format", "gamendf", str(H1_GAMINR), str(swapped)]
+    )
     assert result.returncode == 1
     assert result.stdout.splitlines() == [
         f"section order differs: {H1_GAMINR} has 1/451, 23/501, 26/502, 23/504, "

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/12
-# Last modified:   2024/04/23
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024 International Atomic Energy Agency (IAEA)
 #
@@ -16,7 +16,7 @@ from .variable_management import find_parent_dict
 def init_lookahead_counter(steps, vardict):
     pardic = find_parent_dict("__lookahead", vardict)
     if pardic is not None:
-        TypeError("already in lookahead")
+        raise TypeError("already in lookahead")
     vardict["__lookahead"] = steps
 
 

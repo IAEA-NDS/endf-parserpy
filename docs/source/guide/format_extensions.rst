@@ -238,6 +238,69 @@ compiled into a standalone C++ parser module (see
 :ref:`generating_cpp_code_sec`).
 
 
+.. _lookahead_sec:
+
+Conditions with a lookahead
+---------------------------
+
+The branches of the MF33 recipe above are chosen by ``LB``, which is a
+field of the first record of each branch. An if statement can only use
+variables read before it, unless it has the lookahead option
+``[lookahead=n]``. When reading, the parser then reads the first ``n``
+record units of the branch ahead, with lenient checks, evaluates the
+condition with the variables read, and goes back to read the branch
+chosen. A HEAD, CONT, DIR, TEXT or INTG record counts 1, a LIST, TAB1
+or TAB2 record counts 2, its header and its body. With
+``[lookahead=1]``, the parser reads the fields of the header of a LIST
+record (``LB``, ``LS``, ``NE``, ...), but not its values.
+
+Both parsers count the units at run time, along the records read.
+Record loops (``for``, ``repeat``) may be within them: a loop stops
+once the units are used up, a ``repeat`` loop without evaluating its
+``until`` condition, and an if clause within them reads the branch of
+its condition. In this example, the lookahead reads ``NE`` and ``W[1]``,
+but not ``W[2]``:
+
+.. code:: text
+
+    if W[1] > 0 [lookahead=2]:
+        [MAT, 33, MT/ 0.0, 0.0, NE, 0, 0, 0] CONT
+        for i=1 to NE:
+            [MAT, 33, MT/ 0.0, 0.0, W[i], 0, 0, 0] CONT
+        endfor
+    endif
+
+The condition of a lookahead may only use variables read within its
+``n`` units. A variable not read makes a comparison false when
+reading. When writing, :class:`~endf_parserpy.EndfParserPy` evaluates
+the condition with the variables of the dictionary, whereas
+:class:`~endf_parserpy.EndfParserCpp` reads the first ``n`` units ahead
+from the dictionary, as when reading. A condition with a variable
+beyond the ``n`` units, e.g. ``W[2]`` above, may therefore be true for
+one and false for the other, and false when the file is read again.
+
+Lookaheads cannot be nested: a lookahead statement must not come
+within the records of another lookahead, that is, before its ``n``
+units are used up, or anywhere after a record loop that begins within
+them, as the number of its iterations is not known. Of the branches of
+an if clause within the records, the one with the fewest units is
+counted. A lookahead after the records of another one is allowed, as
+here after the CONT record:
+
+.. code:: text
+
+    if A > 0 [lookahead=1]:
+        [MAT, 33, MT/ 0.0, 0.0, A, 0, 0, 0] CONT
+        if B > 0 [lookahead=1]:
+            [MAT, 33, MT/ 0.0, 0.0, B, 0, 0, 0] CONT
+        endif
+    endif
+
+Both parsers check this rule when they are created and raise a
+``NestedLookaheadError``, a :exc:`ValueError`, that names the recipe
+and the two statements.
+
+
 .. _tape_structure_sec:
 
 The tape structure of a custom format

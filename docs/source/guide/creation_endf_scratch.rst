@@ -517,6 +517,9 @@ the variable names used in the logical expression may
 be only defined within a certain number of ENDF records
 (here 1) inside the if-branch, which is the
 the case for the ``LB`` and ``LS`` variable.
+A LIST, TAB1 or TAB2 record counts 2 (its header and its body),
+and the condition may only use variables read within these records,
+see :ref:`lookahead_sec`.
 
 To use the representation associated with ``LB=5`` and
 ``LS=1`` (:endf6manshort:`303`), we need to introduce the corresponding variables

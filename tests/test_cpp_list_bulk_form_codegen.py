@@ -322,7 +322,7 @@ GOLDEN_COUNTS = {
             "assignment code": 1,
             "variable assigned or checked": 1,
         },
-        "type_checks_removed": 681,
+        "type_checks_removed": 699,
         "type_checks_kept": 15,
     },
 }

@@ -98,6 +98,18 @@ public:
         return static_cast<double>(_value) < static_cast<double>(other._value);
     }
 
+    bool operator<=(const EndfFloatCpp& other) const {
+        return static_cast<double>(_value) <= static_cast<double>(other._value);
+    }
+
+    bool operator>(const EndfFloatCpp& other) const {
+        return static_cast<double>(_value) > static_cast<double>(other._value);
+    }
+
+    bool operator>=(const EndfFloatCpp& other) const {
+        return static_cast<double>(_value) >= static_cast<double>(other._value);
+    }
+
 
     template<typename T>
     bool operator==(T other) const {
@@ -112,6 +124,60 @@ public:
     template<typename T>
     bool operator<(T other) const {
         return static_cast<double>(_value) < static_cast<double>(other);
+    }
+
+    template<typename T>
+    bool operator<=(T other) const {
+        return static_cast<double>(_value) <= static_cast<double>(other);
+    }
+
+    template<typename T>
+    bool operator>(T other) const {
+        return static_cast<double>(_value) > static_cast<double>(other);
+    }
+
+    template<typename T>
+    bool operator>=(T other) const {
+        return static_cast<double>(_value) >= static_cast<double>(other);
+    }
+
+    // a number on the left, e.g. `0.0 < X` in a recipe condition (the
+    // conversions to double and to int would make the built-in
+    // comparisons ambiguous)
+    template<typename T>
+    friend typename std::enable_if<std::is_arithmetic<T>::value, bool>::type
+    operator==(T lhs, const EndfFloatCpp& rhs) {
+        return static_cast<double>(lhs) == static_cast<double>(rhs._value);
+    }
+
+    template<typename T>
+    friend typename std::enable_if<std::is_arithmetic<T>::value, bool>::type
+    operator!=(T lhs, const EndfFloatCpp& rhs) {
+        return static_cast<double>(lhs) != static_cast<double>(rhs._value);
+    }
+
+    template<typename T>
+    friend typename std::enable_if<std::is_arithmetic<T>::value, bool>::type
+    operator<(T lhs, const EndfFloatCpp& rhs) {
+        return static_cast<double>(lhs) < static_cast<double>(rhs._value);
+    }
+
+    template<typename T>
+    friend typename std::enable_if<std::is_arithmetic<T>::value, bool>::type
+    operator<=(T lhs, const EndfFloatCpp& rhs) {
+        return static_cast<double>(lhs) <= static_cast<double>(rhs._value);
+    }
+
+    template<typename T>
+    friend typename std::enable_if<std::is_arithmetic<T>::value, bool>::type
+    operator>(T lhs, const EndfFloatCpp& rhs) {
+        return static_cast<double>(lhs) > static_cast<double>(rhs._value);
+    }
+
+    template<typename T>
+    friend typename std::enable_if<std::is_arithmetic<T>::value, bool>::type
+    operator>=(T lhs, const EndfFloatCpp& rhs) {
+        return static_cast<double>(lhs) >= static_cast<double>(rhs._value);
     }
 
     friend std::ostream& operator<<(std::ostream& os, const EndfFloatCpp& obj) {

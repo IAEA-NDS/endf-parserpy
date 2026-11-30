@@ -140,3 +140,38 @@ if Y != 0 [lookahead=1]:
 endif
 SEND
 """
+
+
+# float variables compared with all relations, also with the number on
+# the left; the C++ parser lacked >, <= and >= for float values
+ENDF_RECIPE_MF3_MT10 = """
+[MAT,MF,MT/ X, Y, 0, 0, 0, 0] HEAD
+if 7.0 == X:
+    [MAT,MF,MT/ 0.0, 0.0, H, 0, 0, 0] CONT
+elif X > Y:
+    [MAT,MF,MT/ 0.0, 0.0, A, 0, 0, 0] CONT
+elif X >= 2.0:
+    [MAT,MF,MT/ 0.0, 0.0, B, 0, 0, 0] CONT
+elif 0.5 < X:
+    [MAT,MF,MT/ 0.0, 0.0, C, 0, 0, 0] CONT
+elif X <= -1.0:
+    [MAT,MF,MT/ 0.0, 0.0, D, 0, 0, 0] CONT
+elif 0.0 >= X and -0.5 <= X and 1.0 != X:
+    [MAT,MF,MT/ 0.0, 0.0, E, 0, 0, 0] CONT
+else:
+    [MAT,MF,MT/ 0.0, 0.0, G, 0, 0, 0] CONT
+endif
+SEND
+"""
+
+
+# a float variable compared with > in the condition of a lookahead
+ENDF_RECIPE_MF3_MT11 = """
+[MAT,MF,MT/ 0.0, 0.0, 0, 0, 0, 0] HEAD
+if Z > 0.5 [lookahead=1]:
+    [MAT,MF,MT/ Z, 0.0, 0, 0, 0, 0] CONT
+else:
+    [MAT,MF,MT/ W, 0.0, 0, 0, 0, 0] CONT
+endif
+SEND
+"""

@@ -163,6 +163,6 @@ def test_rule_accepts_shipped_recipes(flavor):
         "pendf": 59,
         "errorr": 0,
         "gendf": 0,
-        "test": 23,
+        "test": 24,
     }
     assert num == expected[flavor]

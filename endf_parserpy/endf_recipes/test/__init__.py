@@ -86,6 +86,18 @@ from .endf_recipe_mf10 import ENDF_RECIPE_MF10_MT9
 from .endf_recipe_mf10 import ENDF_RECIPE_MF10_MT10
 from .endf_recipe_mf10 import ENDF_RECIPE_MF10_MT11
 
+# record loops within the records of a lookahead
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT1
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT2
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT3
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT4
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT5
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT6
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT7
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT8
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT9
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT10
+
 endf_recipe_dictionary = {}
 defdic(endf_recipe_dictionary, (2, 1), ENDF_RECIPE_MF2_MT1)
 defdic(endf_recipe_dictionary, (2, 2), ENDF_RECIPE_MF2_MT2)
@@ -153,3 +165,13 @@ defdic(endf_recipe_dictionary, (10, 8), ENDF_RECIPE_MF10_MT8)
 defdic(endf_recipe_dictionary, (10, 9), ENDF_RECIPE_MF10_MT9)
 defdic(endf_recipe_dictionary, (10, 10), ENDF_RECIPE_MF10_MT10)
 defdic(endf_recipe_dictionary, (10, 11), ENDF_RECIPE_MF10_MT11)
+defdic(endf_recipe_dictionary, (11, 1), ENDF_RECIPE_MF11_MT1)
+defdic(endf_recipe_dictionary, (11, 2), ENDF_RECIPE_MF11_MT2)
+defdic(endf_recipe_dictionary, (11, 3), ENDF_RECIPE_MF11_MT3)
+defdic(endf_recipe_dictionary, (11, 4), ENDF_RECIPE_MF11_MT4)
+defdic(endf_recipe_dictionary, (11, 5), ENDF_RECIPE_MF11_MT5)
+defdic(endf_recipe_dictionary, (11, 6), ENDF_RECIPE_MF11_MT6)
+defdic(endf_recipe_dictionary, (11, 7), ENDF_RECIPE_MF11_MT7)
+defdic(endf_recipe_dictionary, (11, 8), ENDF_RECIPE_MF11_MT8)
+defdic(endf_recipe_dictionary, (11, 9), ENDF_RECIPE_MF11_MT9)
+defdic(endf_recipe_dictionary, (11, 10), ENDF_RECIPE_MF11_MT10)

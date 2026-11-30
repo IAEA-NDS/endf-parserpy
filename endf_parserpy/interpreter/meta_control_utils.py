@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/01
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -26,6 +26,7 @@ from .endf_mapping_utils import (
     get_varname,
 )
 from .lookahead_management import (
+    lookahead_used_up,
     perform_lookahead,
     restore_after_failed_lookahead,
     undo_lookahead_changes,
@@ -213,9 +214,14 @@ def cycle_for_loop(
         )
     if "array_forms" in parse_opts:
         _array_loop_actions(tree, datadic, loop_vars, parse_opts, start <= stop)
+    # within the records of a lookahead, the loop stops once their units
+    # are used up (the loop is only entered with units left)
+    in_lookahead = "__lookahead" in loop_vars
     for i in range(start, stop + 1):
         loop_vars[varname] = i
         tree_handler(for_body)
+        if in_lookahead and lookahead_used_up(loop_vars):
+            break
     # if we don't enter the loop, then
     # the loop variable will not be set
     # and consequently we don't have to delete it
@@ -268,9 +274,15 @@ def cycle_repeat_loop(
     until_cond = get_child(get_child(repeat_tail, "if_head"), "disjunction")
 
     loopvar = start
+    # within the records of a lookahead, the loop stops once their units
+    # are used up, without evaluating the until condition, whose
+    # variables may not have been read
+    in_lookahead = "__lookahead" in loop_vars
     while True:
         loop_vars[varname] = loopvar
         tree_handler(repeat_body)
+        if in_lookahead and lookahead_used_up(loop_vars):
+            break
         until_cond_truthval = determine_truthvalue(
             until_cond,
             datadic,

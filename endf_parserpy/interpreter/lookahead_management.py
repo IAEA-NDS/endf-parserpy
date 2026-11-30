@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2025/05/25
-# Last modified:   2026/11/01
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2022-2025 International Atomic Energy Agency (IAEA)
 #
@@ -27,6 +27,16 @@ from .custom_exceptions import UnexpectedControlRecordError
 
 def in_lookahead(loop_vars):
     return "__lookahead" in loop_vars
+
+
+def lookahead_used_up(loop_vars):
+    """Whether the record units of the current lookahead are used up.
+
+    A record loop within the records of a lookahead stops iterating
+    then (see ``cycle_for_loop`` and ``cycle_repeat_loop``); the
+    statements after it are skipped by :func:`should_proceed`.
+    """
+    return loop_vars.get("__lookahead", 1) == 0
 
 
 def should_proceed(datadic, loop_vars, action_type):

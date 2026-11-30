@@ -17,7 +17,7 @@ from endf_parserpy.utils.lookahead_records import (
     check_lookahead_nesting,
     recipe_label,
 )
-from endf_parserpy.utils.while_loops import check_while_loops
+from endf_parserpy.utils.while_loops import check_while_loops, attach_while_loops
 from .expr_utils.custom_nodes import VariableToken
 from .expr_utils.tree_walkers import (
     transform_nodes,
@@ -39,11 +39,15 @@ from .expr_utils.equation_utils import (
 )
 from . import cpp_primitives as cpp
 from .cpp_types import cpp_varops_assign
-from .cpp_types.cpp_vartype_handling import remove_redundant_type_checks
+from .cpp_types.cpp_vartype_handling import (
+    remove_redundant_type_checks,
+    has_loopvartype,
+)
 from .cpp_types.cpp_type_scalar.auxiliary import init_readflag
 from .lookahead_management import (
     init_lookahead_counter,
     remove_lookahead_counter,
+    end_at_control_records,
     count_lookahead_unit,
     start_runtime_counting,
     runtime_counter_definition,
@@ -85,6 +89,7 @@ from .node_checks import (
     is_textplaceholder,
     is_for_loop,
     is_repeat_loop,
+    is_while_loop,
     is_if_clause,
     is_abbreviation,
     is_stop,
@@ -92,6 +97,7 @@ from .node_checks import (
 from .node_aux import (
     simplify_expr_node,
     node_and_kids_to_ParseNode,
+    ParseNode,
 )
 from .expr_utils.exceptions import (
     ModuloEquationError,
@@ -99,6 +105,7 @@ from .expr_utils.exceptions import (
     SeveralUnknownVariablesError,
 )
 from .mode_management import (
+    lookahead_without_unit_limit,
     get_numeric_field_getter,
     get_text_field_getter,
     get_tab1_body_getter,
@@ -153,9 +160,11 @@ def generate_cpp_parse_or_write_fun(
     check_lookahead_nesting(parsetree, endf_recipe, label)
     # the static checks of while loops, with the same messages as in
     # EndfParserPy
-    check_while_loops(parsetree, endf_recipe, label)
+    while_loops = check_while_loops(parsetree, endf_recipe, label)
     parsetree = transform_nodes(parsetree, simplify_expr_node)
     parsetree = transform_nodes_inplace(parsetree, node_and_kids_to_ParseNode)
+    # the arrays assigned in the body of each while loop and its statement
+    attach_while_loops(parsetree, while_loops)
     if tree_analysis is not None:
         tree_analysis(parsetree, vardict)
 
@@ -398,6 +407,11 @@ def generate_code_from_parsetree(node, vardict):
     elif is_repeat_loop(node):
         _start_runtime_counting_if_in_lookahead(vardict)
         return generate_code_for_repeat_loop(node, vardict)
+    elif is_while_loop(node):
+        # a lookahead statement: not within the records of another
+        # lookahead (check_lookahead_nesting), see
+        # generate_code_for_while_loop
+        return generate_code_for_while_loop(node, vardict)
     elif is_if_clause(node):
         _start_runtime_counting_if_in_lookahead(vardict)
         return generate_code_for_if_clause(node, vardict)
@@ -1153,6 +1167,173 @@ def generate_code_for_repeat_loop(node, vardict):
     )
 
     code += cpp.indent_code(body_code)
+    code += cpp.close_block()
+    unregister_var(loopvar, vardict)
+    # add code propagated upward from downstream nodes
+    code = node.precode + code
+    return code
+
+
+def _parse_nodes(node):
+    if isinstance(node, ParseNode):
+        yield node
+        for child in node.children:
+            yield from _parse_nodes(child)
+
+
+def _condition_variables(node, out):
+    # the variables of a condition, in the order of the recipe, with the
+    # variables of their indices before them
+    if isinstance(node, VariableToken):
+        for idx in node.indices:
+            _condition_variables(idx, out)
+        if node not in out:
+            out.append(node)
+    elif isinstance(node, Tree):
+        for child in node.children:
+            _condition_variables(child, out)
+    return out
+
+
+def _while_condition_code(if_head, info, vardict):
+    """The code setting cpp_while_cond to the value of the condition of a
+    while loop, with the rule for missing variables (see
+    utils/while_loops.py): a variable that is not read is an error,
+    unless it is an element of an array assigned in the body, which
+    ends the loop (cpp_while_cond stays false). The errors are checked
+    first, as in EndfParserPy."""
+    code = cpp.comment("the condition of the while loop")
+    elements = []
+    for v in _condition_variables(if_head, []):
+        if has_loopvartype(v, vardict):
+            continue
+        if find_parent_dict(v, vardict) is None:
+            # rejected by check_while_loops
+            raise TypeError(f"variable {v} of the while condition not found")
+        indices = [
+            cpp_varops_query.get_idxstr(v, i, vardict) for i in range(len(v.indices))
+        ]
+        read_check = cpp_varops_query.did_read_var(v, vardict, indices)
+        if str(v) in info.body_arrays and len(v.indices) > 0:
+            elements.append(read_check)
+            continue
+        message = info.missing_variable_message(str(v))
+        message = message.replace("\\", "\\\\").replace('"', '\\"')
+        code += cpp.pureif(f"! ({read_check})", cpp.throw_runtime_error(message))
+    logical_expr_str = logical_expr2cppstr(if_head, vardict)
+    condition = cpp.logical_and(elements + [logical_expr_str])
+    code += cpp.pureif(condition, cpp.statement("cpp_while_cond = true"))
+    return code
+
+
+def generate_code_for_while_loop(node, vardict):
+    """The code of ``while [k=start] condition [lookahead=n]``.
+
+    A C++ for loop over the loop variable without a stop condition. Each
+    iteration begins with the lookahead of the body, generated as that of
+    an if statement (generate_code_for_if_statement): the position in the
+    input is stored and restored, the variables are local copies, the
+    records of the body are read within a try block, and the condition is
+    evaluated with the read flags; the loop ends if it is false. A record
+    of another section ends the lookahead when reading. When writing, the
+    lookahead has no limit of record units (the condition is evaluated
+    with the dictionary, as in EndfParserPy), and a missing element ends
+    it. The body is then generated for the iteration.
+    """
+    if in_lookahead(vardict):
+        # after the records of a lookahead counted at run time (the rule
+        # against nested lookaheads ensures that they are used up)
+        if counts_at_runtime(vardict):
+            return lookahead_end(vardict)
+        raise TypeError("nested lookahead is not possible")
+    info = node._while_loop
+    while_head = get_child(node, "while_head")
+    while_body = get_child(node, "while_body")
+    if_head = get_child(while_head, "if_head")
+    lookahead_option = get_child(while_head, "lookahead_option")
+    varassign = get_child(while_head, "while_varassign")
+    loopvar_node = get_child(varassign, "VARNAME")
+    start_expr_node = get_child(varassign, "expr")
+
+    start_expr_node = transform_nodes(start_expr_node, expand_abbreviation, vardict)
+    start_expr_str = _loop_bound_code(start_expr_node, vardict)
+    loopvar = VariableToken(loopvar_node)
+    if loopvar in vardict:
+        raise TypeError(f"variable {loopvar} already declared")
+
+    register_var(loopvar, "loopvartype", "Scalar", vardict, track_read=False)
+    cpp_loopvar = cpp_varops_query.get_cpp_varname(loopvar, vardict)
+
+    code = cpp.indent_code(
+        rf"""
+    for (int {cpp_loopvar} = {start_expr_str};; {cpp_loopvar}++) {{
+    """,
+        -4,
+    )
+    code += cpp.indent_code(init_readflag(loopvar, val=True))
+
+    # the lookahead of the body, with a copy of the scope; the code placed
+    # on the nodes of the tree in its generation (see ParseNode) is
+    # restored afterwards, as it is placed again by the generation of the
+    # body below, outside of the lookahead
+    la_vardict = vardict.copy()
+    la_expr = get_child(lookahead_option, "expr")
+    la_steps = int(transform_nodes(la_expr.children[0], node2str))
+    init_lookahead_counter(la_steps, la_vardict)
+    end_at_control_records(la_vardict)
+    if lookahead_without_unit_limit(la_vardict):
+        # writing: no limit of record units, a missing variable ends the
+        # lookahead (see lookahead_management.py)
+        start_runtime_counting(la_vardict)
+    root = node
+    while root.parent is not None:
+        root = root.parent
+    saved = [
+        (n, n.precode, n.loop_setup, n.loop_bounds, n.loop_variable, n.loop_readflag)
+        for n in _parse_nodes(root)
+    ]
+    la_body_code = generate_code_from_parsetree(while_body, la_vardict)
+    la_body_code = runtime_counter_definition(la_vardict) + la_body_code
+    condition_code = _while_condition_code(if_head, info, la_vardict)
+    vardef_code = generate_vardefs(la_vardict, save_state=True)
+    for n, precode, setup, bounds, variable, readflag in saved:
+        n.precode = precode
+        n.loop_setup = setup
+        n.loop_bounds = bounds
+        n.loop_variable = variable
+        n.loop_readflag = readflag
+    remove_lookahead_counter(la_vardict)
+
+    la_code = cpp.concat(
+        [
+            cpp.comment("lookahead of the body of the while loop"),
+            cpp.open_block(),
+            cpp.statement("bool cpp_while_cond = false", indent=cpp.INDENT),
+            cpp.indent_code(get_lookahead_tellg_statement(la_vardict)),
+            cpp.indent_code(
+                cpp.block(
+                    cpp.concat(
+                        [
+                            vardef_code,
+                            cpp.trycatch(
+                                la_body_code,
+                                get_lookahead_catch_clause(la_vardict),
+                                cpp.comment("// accept failure in lookahead"),
+                            ),
+                            condition_code,
+                            get_lookahead_seekg_statement(la_vardict),
+                        ]
+                    )
+                )
+            ),
+            cpp.indent_code(
+                cpp.pureif(condition="! cpp_while_cond", code=cpp.statement("break"))
+            ),
+            cpp.close_block(),
+        ]
+    )
+    body_code = generate_code_from_parsetree(while_body, vardict)
+    code += cpp.indent_code(la_code + body_code)
     code += cpp.close_block()
     unregister_var(loopvar, vardict)
     # add code propagated upward from downstream nodes

@@ -308,10 +308,10 @@ GOLDEN_COUNTS = {
         "type_checks_kept": 0,
     },
     "test": {
-        "bulk": 21,
-        "strided": 19,
+        "bulk": 23,
+        "strided": 21,
         "list": 16,
-        "block": 5,
+        "block": 8,
         "single": 5,
         "check": 3,
         "rows": 7,
@@ -322,7 +322,7 @@ GOLDEN_COUNTS = {
             "assignment code": 1,
             "variable assigned or checked": 1,
         },
-        "type_checks_removed": 699,
+        "type_checks_removed": 796,
         "type_checks_kept": 15,
     },
 }

@@ -31,6 +31,12 @@ leaves loops of any depth. The code of a lookahead without a record
 loop or if clause within its records is the same as with counting in
 the recipe text only.
 
+The lookahead of ``while [k=start] condition [lookahead=n]`` reads the
+body before each iteration in the same way. In addition, a record of
+another section (its MAT, MF or MT number differs from those of the
+section, e.g. the SEND record) ends it when reading
+(:func:`ends_at_control_records`), so that the loop ends there.
+
 When writing, EndfParserPy evaluates the condition with the whole
 dictionary. The C++ writer emulates the lookahead with the data of the
 dictionary; from its first record loop or if clause on, it has no limit
@@ -64,6 +70,22 @@ def remove_lookahead_counter(vardict):
         raise IndexError("implementation error of lookahead")
     del vardict["__lookahead"]
     vardict.pop("__lookahead_runtime", None)
+    vardict.pop("__lookahead_control", None)
+
+
+def end_at_control_records(vardict):
+    """Let a record of another section end the current lookahead (that of
+    a while loop), see :func:`ends_at_control_records`."""
+    pardic = find_parent_dict("__lookahead", vardict, fail=True)
+    pardic["__lookahead_control"] = True
+
+
+def ends_at_control_records(vardict):
+    """Whether a record of another section ends the current lookahead:
+    the code reading a line then compares its MAT, MF and MT numbers with
+    those of the section and ends the lookahead if they differ."""
+    pardic = find_parent_dict("__lookahead", vardict)
+    return pardic is not None and "__lookahead_control" in pardic
 
 
 def start_runtime_counting(vardict):

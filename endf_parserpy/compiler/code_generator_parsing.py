@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/18
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -65,7 +65,7 @@ from .endf2cpp_aux import (
     read_line_la,
     read_raw_line,
 )
-from .lookahead_management import in_lookahead
+from .lookahead_management import in_lookahead, ends_at_control_records
 
 
 def mf_mt_parsefun_name(mf, mt):
@@ -167,7 +167,13 @@ def _prepare_line_func_wrapper(vardict):
         # decoded body (see ListBulkForm)
         return recorder.next_line("cpp_line", "mat", "mf", "mt", "parse_opts")
     code = read_line_la(
-        "cpp_line", "mat", "mf", "mt", "parse_opts", in_lookahead(vardict)
+        "cpp_line",
+        "mat",
+        "mf",
+        "mt",
+        "parse_opts",
+        in_lookahead(vardict),
+        control=ends_at_control_records(vardict),
     )
     return code
 

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/12
-# Last modified:   2026/11/05
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2025 International Atomic Energy Agency (IAEA)
 #
@@ -113,6 +113,8 @@ def get_loop_head(node):
         return get_child(node, "list_for_head")
     elif node_name == "repeat_loop":
         return get_child(node, "repeat_head")
+    elif node_name == "while_loop":
+        return get_child(node, "while_head")
     else:
         NotImplementedError("node not recognized as loop node")
 
@@ -125,27 +127,33 @@ def get_loop_body(node):
         return get_child(node, "list_body")
     elif node_name == "repeat_loop":
         return get_child(node, "repeat_body")
+    elif node_name == "while_loop":
+        return get_child(node, "while_body")
     else:
         NotImplementedError("node not recognized as loop node")
 
 
+# the rules of the loop variable of the loops without for_start and for_stop
+_VARASSIGNS = {"repeat_head": "repeat_varassign", "while_head": "while_varassign"}
+
+
 def get_loopvar(node):
     node = get_loop_head(node)
-    if get_name(node) == "repeat_head":
-        node = get_child(node, "repeat_varassign")
+    if get_name(node) in _VARASSIGNS:
+        node = get_child(node, _VARASSIGNS[get_name(node)])
     return VariableToken(get_child(node, "VARNAME"))
 
 
 def get_loop_start(node):
     node = get_loop_head(node)
-    if get_name(node) == "repeat_head":
-        return get_child(get_child(node, "repeat_varassign"), "expr")
+    if get_name(node) in _VARASSIGNS:
+        return get_child(get_child(node, _VARASSIGNS[get_name(node)]), "expr")
     return get_child(get_child(node, "for_start"), "expr")
 
 
 def get_loop_stop(node):
     node = get_loop_head(node)
-    if get_name(node) == "repeat_head":
+    if get_name(node) in _VARASSIGNS:
         return None
     return get_child(get_child(node, "for_stop"), "expr")
 
@@ -158,5 +166,7 @@ def get_loop_body(node):
         return get_child(node, "for_body")
     elif node_name == "repeat_loop":
         return get_child(node, "repeat_body")
+    elif node_name == "while_loop":
+        return get_child(node, "while_body")
     else:
         raise TypeError("not a loop node")

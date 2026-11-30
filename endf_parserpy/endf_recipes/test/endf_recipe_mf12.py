@@ -109,3 +109,18 @@ while [k=1] L[k] > S [lookahead=1]:
 endwhile
 SEND
 """
+
+
+# a for loop within the records of the lookahead (lookahead=3), which
+# are counted at run time from the loop on: the condition needs the
+# second record of the loop
+ENDF_RECIPE_MF12_MT7 = """
+[MAT,MF,MT/ 0.0, 0.0, 0, 0, 0, 0] HEAD
+while [k=1] N[k] > 0 and Y[k,2] > 0 [lookahead=3]:
+    [MAT,MF,MT/ 0.0, 0.0, N[k], 0, 0, 0] CONT
+    for i=1 to N[k]:
+        [MAT,MF,MT/ 0.0, 0.0, Y[k,i], 0, 0, 0] CONT
+    endfor
+endwhile
+SEND
+"""

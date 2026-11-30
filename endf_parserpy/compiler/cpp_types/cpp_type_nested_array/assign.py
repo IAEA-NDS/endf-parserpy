@@ -31,7 +31,8 @@ from endf_parserpy.compiler.node_checks import (
     is_for_loop,
     is_if_clause,
     is_section,
-    is_repeat_loop,
+    is_conditional_loop,
+    is_while_loop,
 )
 from endf_parserpy.compiler.node_aux import (
     get_loopvar,
@@ -313,9 +314,13 @@ def find_block(vartok, node, vardict):
     loops = []
     curnode = node.parent
     while curnode is not None and len(loops) < num_indices:
-        # a block does not extend beyond an if-clause, a repeat loop or the
-        # scope of a section or a named LIST record
-        if is_if_clause(curnode) or is_repeat_loop(curnode) or _is_scope_node(curnode):
+        # a block does not extend beyond an if-clause, a repeat or while
+        # loop or the scope of a section or a named LIST record
+        if (
+            is_if_clause(curnode)
+            or is_conditional_loop(curnode)
+            or _is_scope_node(curnode)
+        ):
             break
         if is_for_loop(curnode) or curnode.data == "list_loop":
             loops.append(curnode)
@@ -388,8 +393,9 @@ def _creation_loop(vartok, level, node, ptr_dest):
     # nested array is created, so that it exists (possibly empty) also if
     # the loop of the next index has no iterations: the loop of the index
     # level+1, if the indices up to level+1 are the variables of enclosing
-    # for or LIST loops, the loop of each index enclosing that of the next
-    # one, and no if-clause lies between that loop and the assignment.
+    # for, LIST or while loops (which may have no iterations either), the
+    # loop of each index enclosing that of the next one, and no if-clause
+    # lies between that loop and the assignment.
     # None if no such loop exists, or if the element is already prepared
     # in that loop or further out (ptr_dest, see moveup_ptrassign), i.e.
     # once in each of its iterations. The search stops at a section or a
@@ -404,9 +410,9 @@ def _creation_loop(vartok, level, node, ptr_dest):
             break
         if target is None and is_if_clause(parent):
             return None
-        if (is_for_loop(parent) or parent.data == "list_loop") and str(
-            get_loopvar(parent)
-        ) == names[pos]:
+        if (
+            is_for_loop(parent) or parent.data == "list_loop" or is_while_loop(parent)
+        ) and str(get_loopvar(parent)) == names[pos]:
             if target is None:
                 target = parent
             pos -= 1
@@ -425,8 +431,8 @@ def _creation_loop(vartok, level, node, ptr_dest):
 
 def _index_loop(vartok, pos, node):
     # The loop whose variable is the index pos of the variable and that
-    # encloses the assignment (node) without an if-clause, a repeat loop,
-    # a section or a named LIST record in between; other loops may lie in
+    # encloses the assignment (node) without an if-clause, a repeat or while
+    # loop, a section or a named LIST record in between; other loops may lie in
     # between. None if the index is not a variable without indices or
     # there is no such loop.
     idx = vartok.indices[pos]
@@ -439,7 +445,7 @@ def _index_loop(vartok, pos, node):
             is_section(parent)
             or _is_named_list_body(cur, parent)
             or is_if_clause(parent)
-            or is_repeat_loop(parent)
+            or is_conditional_loop(parent)
         ):
             return None
         if (is_for_loop(parent) or parent.data == "list_loop") and str(
@@ -490,7 +496,7 @@ def _filled_in_one_execution(vartok, level, node, loop, loopvars, vardict):
     scope = _scope_of(node)
     cur = loop.parent
     while cur is not None and cur is not scope:
-        if is_repeat_loop(cur):
+        if is_conditional_loop(cur):
             return False
         if is_loop(cur) and str(get_loopvar(cur)) not in names:
             return False

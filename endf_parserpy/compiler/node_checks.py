@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/12
-# Last modified:   2026/10/26
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2025 International Atomic Energy Agency (IAEA)
 #
@@ -77,11 +77,21 @@ def is_repeat_loop(node):
     return isinstance(node, Tree) and node.data == "repeat_loop"
 
 
+def is_while_loop(node):
+    return isinstance(node, Tree) and node.data == "while_loop"
+
+
+def is_conditional_loop(node):
+    # a loop whose number of iterations is not known when it starts
+    return isinstance(node, Tree) and node.data in ("repeat_loop", "while_loop")
+
+
 def is_loop(node):
     return isinstance(node, Tree) and node.data in (
         "for_loop",
         "list_loop",
         "repeat_loop",
+        "while_loop",
     )
 
 

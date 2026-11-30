@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/03/28
-# Last modified:   2026/11/11
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -84,9 +84,26 @@ def read_line(linevar, mat, mf, mt, parse_opts):
     return code
 
 
-def read_line_la(linevar, mat, mf, mt, parse_opts, lookahead):
+def read_line_la(linevar, mat, mf, mt, parse_opts, lookahead, control=False):
     if lookahead:
-        return read_raw_line(linevar)
+        code = read_raw_line(linevar)
+        if control:
+            # a record of another section (e.g. the SEND record) ends the
+            # lookahead (of a while loop), see the catch clause of the
+            # lookahead
+            numbers = (
+                f"cpp_read_lenient_int_field({linevar}.data(), 66, 4) != {mat}",
+                f"cpp_read_lenient_int_field({linevar}.data(), 70, 2) != {mf}",
+                f"cpp_read_lenient_int_field({linevar}.data(), 72, 3) != {mt}",
+            )
+            code += cpp.pureif(
+                " || ".join(numbers),
+                cpp.statement(
+                    'throw std::out_of_range("record of another section '
+                    'in the lookahead")'
+                ),
+            )
+        return code
     else:
         return read_line(linevar, mat, mf, mt, parse_opts)
 

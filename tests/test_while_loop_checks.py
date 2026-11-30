@@ -23,14 +23,10 @@ from endf_parserpy import EndfParserPy
 from endf_parserpy.compiler.endf2cpp import generate_cpp_module_code
 from endf_parserpy.endf_recipes import get_recipe_dict
 from endf_parserpy.interpreter.endf_recipe_utils import get_recipe_parsetree_dic
-from endf_parserpy.utils.lookahead_records import (
-    NestedLookaheadError,
-    check_lookahead_nesting,
-)
+from endf_parserpy.utils.lookahead_records import NestedLookaheadError
 from endf_parserpy.utils.while_loops import (
     WhileLoopError,
     check_recipe_dict_while_loops,
-    check_while_loops,
 )
 
 
@@ -238,15 +234,11 @@ def _statement(recipe, line):
 def test_checks_in_both_parsers(case):
     recipe, expected = CASES[case]
     py_error = _python_error(recipe)
+    cpp_error = _cpp_error(recipe)
     if expected is None:
         assert py_error is None
-        # the checks the generator applies (it generates no code for
-        # while loops yet)
-        tree = get_recipe_parsetree_dic({3: {1: recipe}})[3][1]
-        check_lookahead_nesting(tree, recipe, "MF=3/MT=1")
-        check_while_loops(tree, recipe, "MF=3/MT=1")
+        assert cpp_error is None
         return
-    cpp_error = _cpp_error(recipe)
     cls, line, part = expected
     assert type(py_error) is cls
     assert type(cpp_error) is cls
@@ -309,3 +301,7 @@ def test_shipped_flavors_have_no_while_loop():
         recipes = get_recipe_dict(flavor)
         tree_dic = get_recipe_parsetree_dic(recipes)
         assert check_recipe_dict_while_loops(tree_dic, recipes) == 0
+    # the recipes of MF12 of the test flavor
+    recipes = get_recipe_dict("test")
+    tree_dic = get_recipe_parsetree_dic(recipes)
+    assert check_recipe_dict_while_loops(tree_dic, recipes) == 8

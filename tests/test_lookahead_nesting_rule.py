@@ -163,6 +163,7 @@ def test_rule_accepts_shipped_recipes(flavor):
         "pendf": 59,
         "errorr": 0,
         "gendf": 0,
-        "test": 24,
+        # with the 8 while loops and the if statement of MF12
+        "test": 33,
     }
     assert num == expected[flavor]

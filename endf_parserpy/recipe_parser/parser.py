@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/26
-# Last modified:   2026/11/01
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -271,7 +271,7 @@ class _Parser:
 
     def _statements(self):
         # (code_token | NEWLINE)*  in endf_recipe, section_body,
-        # for_body, repeat_body and if_body
+        # for_body, repeat_body, while_body and if_body
         children = []
         append = children.append
         while True:
@@ -327,6 +327,8 @@ class _Parser:
             return self._if_clause()
         if text.startswith("repeat", p):
             return self._repeat_loop()
+        if text.startswith("while", p):
+            return self._while_loop()
         if text.startswith("stop", p):
             node = self._stop_line()
             return Tree(_R.endf_line, [node, self._newline()])
@@ -335,7 +337,16 @@ class _Parser:
             return Tree(_R.endf_line, [node, self._newline()])
         if text.startswith("(", p):
             return self._section()
-        for what in ("'['", "'for'", "'if'", "'repeat'", "'stop'", "'SEND'", "'('"):
+        for what in (
+            "'['",
+            "'for'",
+            "'if'",
+            "'repeat'",
+            "'while'",
+            "'stop'",
+            "'SEND'",
+            "'('",
+        ):
             self._expect(p, what)
         raise _Backtrack()
 
@@ -387,6 +398,28 @@ class _Parser:
         tail = Tree(_R.repeat_tail, [until, self._if_head()])
         return Tree(_R.repeat_loop, [head, body, tail, self._newline()])
 
+    def _while_loop(self):
+        children = [self._lit("while", "WHILE"), self._lit("[", "LSQB")]
+        var = self._re("VARNAME")
+        eq = self._lit("=", "EQUAL")
+        children.append(Tree(_R.while_varassign, [var, eq, self._expr()]))
+        children.append(self._lit("]", "RSQB"))
+        children.append(self._if_head())
+        children.append(self._lookahead_option())
+        children.append(self._lit(":", "COLON"))
+        head = Tree(_R.while_head, children)
+        body = Tree(_R.while_body, self._statements())
+        endwhile = self._lit("endwhile", "ENDWHILE")
+        return Tree(_R.while_loop, [head, body, endwhile, self._newline()])
+
+    def _lookahead_option(self):
+        lsqb = self._lit("[", "LSQB")
+        look = self._lit("lookahead", "LOOKAHEAD")
+        eq = self._lit("=", "EQUAL")
+        expr = self._expr()
+        rsqb = self._lit("]", "RSQB")
+        return Tree(_R.lookahead_option, [lsqb, look, eq, expr, rsqb])
+
     def _if_clause(self):
         children = [self._if_statement("if", "IF", _R.if_statement)]
         while self._peek("elif"):
@@ -401,12 +434,7 @@ class _Parser:
     def _if_statement(self, keyword, ttype, rule):
         children = [self._lit(keyword, ttype), self._if_head()]
         if self._peek("["):
-            lsqb = self._lit("[", "LSQB")
-            look = self._lit("lookahead", "LOOKAHEAD")
-            eq = self._lit("=", "EQUAL")
-            expr = self._expr()
-            rsqb = self._lit("]", "RSQB")
-            children.append(Tree(_R.lookahead_option, [lsqb, look, eq, expr, rsqb]))
+            children.append(self._lookahead_option())
         children.append(self._lit(":", "COLON"))
         children.append(Tree(_R.if_body, self._statements()))
         return Tree(rule, children)

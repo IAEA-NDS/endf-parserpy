@@ -189,6 +189,22 @@ SYNTHETIC_CORPUS = {
     "repeat_loop": "repeat:\n" + REC + "until a > 0\n",
     "repeat_loop_varassign": "repeat [i=1]:\n" + REC + "until i==N or x<0\n",
     "repeat_loop_empty": "repeat:until x>1\n",
+    "while_loop": "while [k=1] X[k] == 0 [lookahead=1]:\n" + REC + "endwhile\n",
+    "while_loop_conditions": "while [i = 2*j-1] (X[i,j] > 0 or Y[i] < 1) and N > i"
+    " [lookahead=N+1]:\n" + REC + "endwhile\n",
+    "while_loop_after_name": "while [k=1] X[k] == A [lookahead=2]:\n"
+    + REC
+    + "endwhile\n",
+    "while_loop_glued_keywords": "while[k=1]X[k]>0[lookahead=1]:\n"
+    + REC
+    + "endwhile\n",
+    "while_loop_empty": "while [k=1] X[k] > 0 [lookahead=1]:endwhile\n",
+    "while_loop_nested": "for j=1 to N:\n  while [k=1] X[k,j] > 0 [lookahead=1]:\n"
+    "    if X[k,j] > 1:\n      "
+    + REC
+    + "    endif\n    while [m=0] Y[k,m] != 0 [lookahead=3]:\n      "
+    + REC
+    + "    endwhile\n  endwhile\nendfor\n",
     "if_clause": "if LRP == 1:\n" + REC + "endif\n",
     "if_elif_else": "if a > 1:\n"
     + REC
@@ -230,6 +246,8 @@ SYNTHETIC_CORPUS = {
     " CONT\n",
     "keywords_as_names": "[MAT,3,MT/ to, lookahead, blank, andy, orb, endfor]"
     " CONT\n",
+    "loop_keywords_as_names": "[MAT,3,MT/ while, endwhile, whilex, until, repeat,"
+    " endif] CONT\n",
     "spacing_variants": "[ MAT , 3 , MT /a,b ,c , d,e,  f ]   CONT\n",
     "nested_everything": "(outer)\nfor i=1 to N:\n  (inner[i])\n  if a[i] > 0:\n"
     "    repeat [k=0]:\n      [MAT,3,MT/ 0, 0, 0, 0, NR, NP/ E[i] / xs[i,k]] TAB1\n"
@@ -415,6 +433,9 @@ MALFORMED = {
     "unterminated_section": ("(sec)\n" + REC + "(/sec\n", 3, 6),
     "two_brace_groups": ("[MAT,1,451/ A{10}{20}] TEXT\n", 1, 18),
     "missing_condition": ("if :\nendif\n", 1, 4),
+    "while_without_variable": ("while X[1] > 0 [lookahead=1]:\nendwhile\n", 1, 7),
+    "while_without_lookahead": ("while [k=1] X[k] > 0:\nendwhile\n", 1, 21),
+    "missing_endwhile": ("while [k=1] X[k] > 0 [lookahead=1]:\n" + REC, 3, 1),
     "bad_ctrl_spec": ("[MAT,3/ a, b, c, d, e, f] CONT\n", 1, 7),
     "garbage": ("x := 1\n$\n", 2, 1),
 }

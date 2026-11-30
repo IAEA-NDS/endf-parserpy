@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2025/06/03
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2022-2025 International Atomic Energy Agency (IAEA)
 #
@@ -21,7 +21,7 @@ endf_recipe_grammar = r"""
 %ignore " "
 
 endf_recipe : (code_token | NEWLINE)*
-code_token: (endf_line | for_loop | repeat_loop | if_clause | section |
+code_token: (endf_line | for_loop | repeat_loop | while_loop | if_clause | section |
             | abbreviation | comment_block)
 endf_line : (list_line | head_or_cont_line | tab1_line | tab2_line
             | text_line | dir_line | intg_line | send_line | stop_line) NEWLINE
@@ -109,6 +109,13 @@ repeat_head : "repeat" ( "[" repeat_varassign "]" )? ":"
 repeat_varassign : VARNAME "=" expr
 repeat_body : (code_token | NEWLINE)*
 repeat_tail : "until" if_head
+
+// WHILE loop: the condition is evaluated before each iteration,
+// with the records of the body read ahead
+while_loop : while_head while_body "endwhile" NEWLINE
+while_head : "while" "[" while_varassign "]" if_head lookahead_option ":"
+while_varassign : VARNAME "=" expr
+while_body : (code_token | NEWLINE)*
 
 // IF statement
 if_clause : if_statement elif_statement* else_statement? "endif"

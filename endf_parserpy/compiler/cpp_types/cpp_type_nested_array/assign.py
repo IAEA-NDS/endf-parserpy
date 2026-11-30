@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/22
-# Last modified:   2026/11/05
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -43,7 +43,9 @@ from endf_parserpy.compiler.mode_management import (
     get_list_bulk_recorder,
     get_nested_element_hook,
     get_unused_arrays,
+    get_lookahead_presence_check,
 )
+from endf_parserpy.compiler.lookahead_management import in_lookahead
 from ..cpp_vartype_handling import has_loopvartype
 from ..cpp_varaux import init_local_var_from_global_var
 from ..cpp_dtype_aux import map_dtype
@@ -573,6 +575,23 @@ def _add_preparation(preparations, new_code, prepare_code, vartok, i):
     return preparations + [(prepare_code, vartok.indices[i])]
 
 
+def _store_if_present(vartok, store_code, vardict):
+    # Within a lookahead, a mode may decide whether the variable is
+    # actually available, see register_lookahead_presence_check. For
+    # writing, an array absent from the dictionary is filled with default
+    # values (see _get_numeric_field_wrapper in code_generator_writing).
+    # Its elements are then not stored, so that they do not count as read
+    # (did_read_var) and comparisons involving them in the if-condition
+    # are false, as in EndfParserPy. A missing element of an array in the
+    # dictionary raises an exception, which ends the lookahead.
+    if not in_lookahead(vardict):
+        return store_code
+    presence_check = get_lookahead_presence_check(vardict)
+    if presence_check is None:
+        return store_code
+    return cpp.pureif(presence_check(vartok), store_code)
+
+
 class Assign:
 
     def define_var(vartok, vardict, save_state=False):
@@ -747,8 +766,10 @@ class Assign:
                     preceded=code != "",
                     preparations=inline_preparations,
                 )
-            code += cpp.statement(
-                f"{ptrvar_old}{dot}{setter}({indices[-1]}, {exprstr})"
+            code += _store_if_present(
+                vartok,
+                cpp.statement(f"{ptrvar_old}{dot}{setter}({indices[-1]}, {exprstr})"),
+                vardict,
             )
             return code
         loops, outer, vector_arg = block
@@ -772,9 +793,10 @@ class Assign:
                 preparations=inline_preparations,
             )
         if rows:
-            code += cpp.statement(f"{deref}.set_block_row({exprstr}, {trailing})")
+            store_code = cpp.statement(f"{deref}.set_block_row({exprstr}, {trailing})")
         else:
-            code += cpp.statement(f"{deref}({trailing}) = {exprstr}")
+            store_code = cpp.statement(f"{deref}({trailing}) = {exprstr}")
+        code += _store_if_present(vartok, store_code, vardict)
         return code
 
     def get_layout(vartok, vardict):

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/05
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -257,6 +257,9 @@ def register_lookahead_presence_check(func, vardict):
     a boolean C++ expression. Only the code generator for writing
     registers such a function; in the absence of a registered function,
     a variable assigned in a lookahead is always considered read.
+    Otherwise, a scalar assigned in a lookahead is marked as read and an
+    element of an array is stored (and thus contained) only if the
+    expression is true.
     """
     _register_getter(func, vardict, "lookahead_presence_check", ("vartok",))
 

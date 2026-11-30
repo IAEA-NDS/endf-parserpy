@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/17
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -162,7 +162,8 @@ def _get_numeric_field_wrapper(node, idx, dtype, vardict):
         #       with missing variables directly, but the best solution
         #       I am able to come up with given the existing code structure.
         #       A variable whose value is a default is not marked as read,
-        #       see _lookahead_presence_check_wrapper.
+        #       and an element of an array whose values are defaults is
+        #       not stored, see _lookahead_presence_check_wrapper.
         defaults = {int: -99999, float: -99999.9}
         valcode = get_expr_value_using_endf_dict(
             node, "cpp_index_shifter_store", dtype, vardict, defaults

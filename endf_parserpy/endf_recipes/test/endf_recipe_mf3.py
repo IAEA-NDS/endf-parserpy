@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/12
-# Last modified:   2026/10/12
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -57,6 +57,86 @@ if 2 != NX [lookahead=1]:
     [MAT,MF,MT/ 0.0, 0.0, 0, 0, NX, 0/ {X[i]}{i=1 to NX} ] LIST
 else:
     [MAT,MF,MT/ 0.0, 0.0, 0, 0, 2, 0/ Y[1], Y[2] ] LIST
+endif
+SEND
+"""
+
+
+# An element of an array in the if-condition of a lookahead, where the
+# array is assigned in the records of the if-branch. When a dictionary
+# without the array is written, the comparison must be false, so that
+# the branch is skipped, as for a scalar (MF3/MT9): EndfParserPy
+# evaluates the condition with the dictionary, and the C++ writer fills
+# the missing array with default values within the lookahead.
+
+# a float array, compared with != (the default -99999.9 differs from 0)
+ENDF_RECIPE_MF3_MT4 = """
+[MAT,MF,MT/ ZA, AWR, 0, 0, N, 0] HEAD
+if X[1] != 0 [lookahead=1]:
+    for i=1 to N:
+        [MAT,MF,MT/ X[i], 0.0, 0, 0, 0, 0] CONT
+    endfor
+endif
+SEND
+"""
+
+
+# an integer array, compared with != (the default -99999 differs from 0)
+ENDF_RECIPE_MF3_MT5 = """
+[MAT,MF,MT/ ZA, AWR, 0, 0, N, 0] HEAD
+if X[1] != 0 [lookahead=1]:
+    for i=1 to N:
+        [MAT,MF,MT/ 0.0, 0.0, X[i], 0, 0, 0] CONT
+    endfor
+endif
+SEND
+"""
+
+
+# a float array, compared with < (the default -99999.9 is below 0)
+ENDF_RECIPE_MF3_MT6 = """
+[MAT,MF,MT/ ZA, AWR, 0, 0, N, 0] HEAD
+if X[1] < 0 [lookahead=1]:
+    for i=1 to N:
+        [MAT,MF,MT/ X[i], 0.0, 0, 0, 0, 0] CONT
+    endfor
+endif
+SEND
+"""
+
+
+# an integer array, compared with < (the default -99999 is below 0)
+ENDF_RECIPE_MF3_MT7 = """
+[MAT,MF,MT/ ZA, AWR, 0, 0, N, 0] HEAD
+if X[1] < 0 [lookahead=1]:
+    for i=1 to N:
+        [MAT,MF,MT/ 0.0, 0.0, X[i], 0, 0, 0] CONT
+    endfor
+endif
+SEND
+"""
+
+
+# a two-dimensional array of a regular block of the C++ parser
+ENDF_RECIPE_MF3_MT8 = """
+[MAT,MF,MT/ ZA, AWR, 0, 0, N, M] HEAD
+if X[1,1] != 0 [lookahead=1]:
+    for i=1 to N:
+        for j=1 to M:
+            [MAT,MF,MT/ X[i,j], 0.0, 0, 0, 0, 0] CONT
+        endfor
+    endfor
+endif
+SEND
+"""
+
+
+# a scalar, for comparison (counted as read only if present in the
+# dictionary since 14d8a71, cf. MF1/MT4)
+ENDF_RECIPE_MF3_MT9 = """
+[MAT,MF,MT/ ZA, AWR, 0, 0, 0, 0] HEAD
+if Y != 0 [lookahead=1]:
+    [MAT,MF,MT/ Y, 0.0, 0, 0, 0, 0] CONT
 endif
 SEND
 """

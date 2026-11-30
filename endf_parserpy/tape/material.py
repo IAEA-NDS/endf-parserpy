@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/05/15
-# Last modified:   2026/11/18
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -273,6 +273,73 @@ class MaterialView:
             self._file._delete_slot_section(self._slot, mf, mt, k)
         else:
             self._file._delete_slot_field(self._slot, mf, mt, subpath, k)
+
+    def get_sections(self, include=None):
+        """Return several sections of this material, parsed together.
+
+        The sections untouched since the file was opened are parsed with
+        a few calls of the parser instead of one call per section, which
+        is faster for many small sections, e.g. those of MF=3::
+
+            sections = material.get_sections(3)
+            xs_total = sections[3, 1]
+
+        Parameters
+        ----------
+        include : None, int, list or tuple
+            The sections to return, given as the argument ``include`` of
+            ``parsefile``: an MF number selects all sections of this MF
+            (none if the material has no section of it), an ``(MF, MT)``
+            pair one section, e.g. ``3``, ``[3, (1, 451)]`` or
+            ``[(3, 1), (3, 2)]``. Note that ``(3, 1)`` selects MF=3 and
+            MF=1, as for ``parsefile``. ``None`` (the default) selects all
+            sections of the material.
+
+        Returns
+        -------
+        dict
+            The sections by ``(MF, MT)``, in the order of
+            :meth:`sections`. Each value is the view that
+            ``material[mf, mt]`` returns: read-only under
+            ``check_edits="eager"`` and live under ``"deferred"``.
+
+        Raises
+        ------
+        KeyError
+            If the material has no section of a given ``(MF, MT)`` pair.
+        ~endf_parserpy.tape.AmbiguousSectionError
+            If a selected label names several sections of the material
+            (e.g. of a GENDF tape); select them one by one with
+            ``material[mf, mt, k]``.
+        ~endf_parserpy.tape.SectionParseError
+            If a selected section fails to parse, for the first such
+            section in the order of the result, as ``material[mf, mt]``
+            raises it. With ``on_error="raise"`` the sections after it are
+            not parsed; with ``on_error="mark"``, all other selected
+            sections are parsed and cached.
+
+        Notes
+        -----
+        The result is the same as that of ``{key: material[key] for key
+        in keys}`` for the selected keys: the same sections, the same
+        errors and the same warnings about tolerated mismatches (one per
+        section, with the lines of the file). An edited or added section
+        is returned as it is, and a section in the cache is not parsed
+        again. The parsed sections are put into the cache, so that a
+        later ``material[mf, mt]`` does not parse them again; their raw
+        text is not kept in the cache of raw text.
+
+        If a call of the parser fails for one of its sections, each of
+        its sections is parsed alone, so that a failing section leaves
+        the others unchanged. Sections are parsed together with
+        :class:`~endf_parserpy.EndfParserPy` and
+        :class:`~endf_parserpy.EndfParserCpp` (with
+        ``ignore_send_records``, only together with
+        ``validate_control_records``); with other parsers, each section
+        is parsed alone.
+        """
+        self._check_live()
+        return self._file._get_slot_sections(self._slot, include)
 
     def insert_section(self, section, position=None):
         """Insert a section and return its position.

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/05/15
-# Last modified:   2026/11/23
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -16,7 +16,10 @@ individual sections from disk only when they are accessed, keeping the
 results in bounded caches (see :mod:`endf_parserpy.tape.cache`). A
 single section is parsed by wrapping its records in a minimal
 single-material tape and handing that to an ordinary parser, so the
-parsing engine is used unchanged.
+parsing engine is used unchanged. Several sections of a material
+(:meth:`MaterialView.get_sections <endf_parserpy.tape.MaterialView.get_sections>`)
+are parsed together in one such tape (see ``EndfFile._sections_tape``),
+with the same results as one by one.
 
 Each material is represented by a :class:`_MaterialSlot` that carries an
 edit overlay. Sections can be replaced, added or deleted and materials
@@ -31,11 +34,13 @@ guarantee the ordinary writer gives.
 
 import os
 import re
+import sys
 from contextlib import contextmanager
 from collections.abc import Mapping
 
+from ..cpp_parsers.endf_parser_cpp import EndfParserCpp
 from ..endf_parser_factory import EndfParserFactory
-from ..endf_parser_base import EndfParserBase
+from ..endf_parser_base import EndfParserBase, _normalize_section_selection
 from ..utils.accessories import is_numpy_array, recursive_equality_check
 from ..utils.tolerated_mismatches import parse_and_collect, warn_tolerated_mismatches
 from .address import (
@@ -189,6 +194,58 @@ def _section_of(material, mf, mt):
                 return section
         raise KeyError((mf, mt))
     return material[mf][mt]
+
+
+def _parses_sections_apart(parser):
+    """Whether ``parser`` parses each section of a tape as if it were the
+    only section of the tape, so that several sections can be parsed in
+    one call (see :meth:`EndfFile._get_slot_sections`).
+
+    :class:`~endf_parserpy.EndfParserPy` divides the tape into its
+    sections by the MAT/MF/MT numbers of the lines before it parses
+    them. :class:`~endf_parserpy.EndfParserCpp` reads a section with its
+    recipe and then its SEND record, whose MAT and MF numbers it checks:
+    a section that reads beyond its own lines ends at the SEND record of
+    a later section, which is then missing from the result. With
+    ``ignore_send_records`` (and without ``validate_control_records``,
+    which checks the numbers of every line), the SEND record is optional
+    and its numbers are not checked, so this does not hold. For other
+    parsers it is not known.
+    """
+    if isinstance(parser, EndfParserCpp):
+        opts = parser.read_opts
+        return not opts.get("ignore_send_records") or bool(
+            opts.get("validate_control_records")
+        )
+    # the module is imported if the parser is an EndfParserPy
+    module = sys.modules.get("endf_parserpy.interpreter.endf_parser")
+    return module is not None and isinstance(parser, module.EndfParserPy)
+
+
+def _sections_of_result(result, keys):
+    """The sections ``keys`` (``(MF, MT)`` pairs) of a material parsed
+    from a tape built by :meth:`EndfFile._sections_tape`, by key, in
+    either form; ``None`` unless the result holds exactly these sections
+    (and the tape head)."""
+    if isinstance(result, list):
+        found = {}
+        for section in result:
+            label = section_label(section)[1:]
+            if label == (0, 0):
+                continue
+            if label in found:
+                return None
+            found[label] = section
+    else:
+        found = {
+            (mf, mt): section
+            for mf, mtdic in result.items()
+            if mf != 0
+            for mt, section in mtdic.items()
+        }
+    if len(found) != len(keys) or not all(key in found for key in keys):
+        return None
+    return found
 
 
 def _value_match(field, value, tol):
@@ -1211,6 +1268,156 @@ class EndfFile:
             raise KeyError(f"this material has no MF={mf}/MT={mt} section")
         return self._get_section(slot.original_position, mf, mt)
 
+    # -- several sections of a material at once ---------------------------
+
+    # the largest text (in bytes of the file) of the sections parsed in one
+    # call of the parser by _get_slot_sections; a longer section is parsed
+    # in a call of its own
+    _BATCH_BYTES = 1 << 24
+
+    def _get_slot_sections(self, slot, include=None):
+        """The sections of a material selected by ``include``, as views by
+        ``(MF, MT)`` (see :meth:`MaterialView.get_sections`)."""
+        self._ensure_valid()
+        selection = _normalize_section_selection(include, "include")
+        labels = self._slot_section_keys(slot)
+        if selection is None:
+            keys = labels
+        else:
+            present = set(labels)
+            missing = [
+                entry
+                for entry in dict.fromkeys(selection)
+                if isinstance(entry, tuple) and entry not in present
+            ]
+            if missing:
+                names = ", ".join(f"MF={mf}/MT={mt}" for mf, mt in missing)
+                raise KeyError(f"this material has no {names} section")
+            keys = [key for key in labels if key[0] in selection or key in selection]
+        # a label of several sections is ambiguous, as for material[mf, mt]
+        seen = set()
+        for mf, mt in keys:
+            if (mf, mt) in seen:
+                self._check_not_repeated(slot, mf, mt)
+            seen.add((mf, mt))
+        position = slot.original_position
+        todo = [
+            key
+            for key in keys
+            if self._from_disk(slot, *key)
+            and (position, *key) not in self._section_cache
+        ]
+        # the parsed sections, held until their views are made, so that
+        # none is lost from the cache (see _SectionCache) before
+        if len(todo) == 1:
+            # a single section is parsed as by material[mf, mt]
+            parsed = {todo[0]: self._get_section(position, *todo[0])}
+        else:
+            parsed = self._parse_sections(position, todo) if todo else {}
+        views = {key: self._located_view(slot, *key, None) for key in keys}
+        del parsed
+        return views
+
+    def _from_disk(self, slot, mf, mt):
+        """Whether the section MF/MT of a material (with this label once
+        in the material) is the untouched section of the file that
+        :meth:`_get_section` parses (and caches by its label)."""
+        if slot.original_position is None:
+            return False
+        if slot.sequence is not None:
+            ref = self._refs_of(slot, mf, mt)[0]
+            if ref.section is not None or ref.index is None:
+                return False
+            # a label once in the material and once in the file
+            return (
+                self._original_occurrence(slot.original_position, ref.index)[1] is None
+            )
+        return (mf, mt) not in slot.overlay and (mf, mt) in self._index[
+            slot.original_position
+        ].sections
+
+    def _parse_sections(self, position, keys):
+        """Parse the sections ``keys`` (``(MF, MT)`` pairs, in the order of
+        the material) of the material at ``position`` of the file and put
+        them into the cache, as :meth:`_get_section` would do for each of
+        them in turn; returns them by key.
+
+        The sections are parsed in a few calls of the parser, each with
+        the tape of :meth:`_sections_tape` holding several sections of at
+        most :attr:`_BATCH_BYTES` bytes. If a call fails, or does not give
+        exactly its sections, each of its sections is parsed alone by
+        :meth:`_get_section`, so that a section that fails to parse is
+        treated (``on_error``) and reported exactly as by itself, and
+        leaves the other sections unchanged. The tolerated mismatches of
+        a section are reported in a warning of its own with the lines of
+        the file, as for the section parsed alone.
+        """
+        entry = self._index[position]
+        sections = {}
+        with self._read_session():
+            batches = [[]]
+            size = 0
+            for key in keys:
+                length = entry.sections[key].length
+                if batches[-1] and size + length > self._BATCH_BYTES:
+                    batches.append([])
+                    size = 0
+                batches[-1].append(key)
+                size += length
+            for batch in batches:
+                found = None
+                if len(batch) > 1 and _parses_sections_apart(self._parser):
+                    found = self._parse_batch(position, batch)
+                if found is None:
+                    for key in batch:
+                        sections[key] = self._get_section(position, *key)
+                    continue
+                parsed, mismatches = found
+                for mf, mt in batch:
+                    if mismatches.get((mf, mt)):
+                        warn_tolerated_mismatches(
+                            mismatches[(mf, mt)], source=self._path
+                        )
+                    section = parsed[(mf, mt)]
+                    self._section_cache.put(
+                        (position, mf, mt), section, entry.sections[(mf, mt)].length
+                    )
+                    sections[(mf, mt)] = section
+        return sections
+
+    def _parse_batch(self, position, keys):
+        """Parse the sections ``keys`` of the material at ``position`` in
+        one call of the parser. Returns the sections and their tolerated
+        mismatches (with the lines of the file) by key, or ``None`` if the
+        call fails or does not give exactly these sections."""
+        offsets = {}
+        text = self._sections_tape(position, keys, offsets)
+        try:
+            result, mismatches = parse_and_collect(self._parser, text)
+            found = _sections_of_result(result, keys)
+        except Exception:  # noqa: BLE001 -- each section is parsed alone
+            return None
+        if found is None:
+            return None
+        parsed = {
+            key: _Section(section) if isinstance(section, Mapping) else section
+            for key, section in found.items()
+        }
+        by_section = {}
+        if mismatches:
+            for m in mismatches:
+                by_section.setdefault((m.mf, m.mt), []).append(m)
+            if not all(key in parsed for key in by_section):
+                return None
+            starts = _line_starts(text, offsets)
+            by_section = {
+                (mf, mt): self._mismatches_in_file_lines(
+                    position, mf, mt, section_mismatches, starts[(mf, mt)]
+                )
+                for (mf, mt), section_mismatches in by_section.items()
+            }
+        return parsed, by_section
+
     @staticmethod
     def _check_section_key(mf, mt):
         """Reject an ``(MF, MT)`` that cannot name a material section.
@@ -1728,8 +1935,12 @@ class EndfFile:
         instead of reopening the file per section. Used for whole-tape
         operations; outside such a block every read opens and closes the
         file on its own, which keeps interactive use simple and never
-        pins the file open.
+        pins the file open. In a block of a session, the handle of the
+        session is used.
         """
+        if self._read_fh is not None:
+            yield
+            return
         with open(self._path, "rb") as fh:
             self._read_fh = fh
             try:

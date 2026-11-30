@@ -42,3 +42,87 @@ def test_init_and_remove_lookahead_counter():
     vardict["__lookahead"] = 0
     remove_lookahead_counter(vardict)
     assert not in_lookahead(vardict)
+
+
+def _generated_code(recipe):
+    from endf_parserpy.compiler.endf2cpp import generate_cpp_module_code
+
+    return generate_cpp_module_code({3: {1: recipe}}, "lookahead_test")
+
+
+RECIPE_WITHOUT_LOOP = """
+[MAT, 3, MT/ ZA, AWR, 0, 0, 0, 0] HEAD
+if NX > 0 [lookahead=2]:
+    [MAT, 3, MT/ 0.0, 0.0, NX, 0, 0, 0] CONT
+    [MAT, 3, MT/ 0.0, 0.0, 0, 0, NX, 0/ {X[i]}{i=1 to NX} ] LIST
+endif
+SEND
+"""
+
+RECIPE_WITH_LOOP = """
+[MAT, 3, MT/ ZA, AWR, 0, 0, N, 0] HEAD
+if K > 0 [lookahead=3]:
+    [MAT, 3, MT/ 0.0, 0.0, K, 0, 0, 0] CONT
+    for i=1 to N:
+        [MAT, 3, MT/ 0.0, 0.0, 0, 0, NX[i], 0/ {X[i,j]}{j=1 to NX[i]} ] LIST
+    endfor
+    [MAT, 3, MT/ 0.0, 0.0, M, 0, 0, 0] CONT
+endif
+SEND
+"""
+
+
+def test_lookahead_without_loop_counted_in_recipe_text():
+    # the records are counted at code generation: the body of the LIST
+    # record (the second unit) is the last record read by the lookahead
+    code = _generated_code(RECIPE_WITHOUT_LOOP)
+    assert "cpp_la_left" not in code
+
+
+def test_lookahead_with_loop_counted_at_run_time():
+    # counted in the recipe text up to the loop (the CONT record), from
+    # there at run time: two units are left; the parse and the write
+    # function each check the header and the body of the LIST record and
+    # the CONT record after the loop, the code of the real reading has
+    # no checks
+    code = _generated_code(RECIPE_WITH_LOOP)
+    assert code.count("int cpp_la_left = 2;") == 2
+    assert code.count("cpp_la_left--;") == 2 * 3
+    assert code.count("if (cpp_la_left == 0) {") == 2 * 3
+
+
+def test_lookahead_with_fewer_units_than_n():
+    # the records of the lookahead have one unit, fewer than n; the
+    # generator failed with IndexError("implementation error of lookahead")
+    recipe = """
+    [MAT, 3, MT/ ZA, AWR, 0, 0, 0, 0] HEAD
+    if K > 0 [lookahead=3]:
+        [MAT, 3, MT/ 0.0, 0.0, K, 0, 0, 0] CONT
+    endif
+    SEND
+    """
+    code = _generated_code(recipe)
+    assert "cpp_la_left" not in code
+
+
+def test_if_clause_within_lookahead_records():
+    # an if clause within the records of a lookahead: counted at run time
+    # from there, and the if statement without lookahead option evaluates
+    # its condition before its body, which is read once (no nested
+    # lookahead block)
+    recipe = """
+    [MAT, 3, MT/ ZA, AWR, 0, 0, 0, 0] HEAD
+    if M > 0 [lookahead=3]:
+        [MAT, 3, MT/ 0.0, 0.0, K, 0, 0, 0] CONT
+        if K > 0:
+            [MAT, 3, MT/ 0.0, 0.0, L, 0, 0, 0] CONT
+        endif
+        [MAT, 3, MT/ 0.0, 0.0, M, 0, 0, 0] CONT
+    endif
+    SEND
+    """
+    code = _generated_code(recipe)
+    # one lookahead block in the parse and one in the write function
+    assert code.count("// if statement evaluation with lookahead") == 2
+    assert code.count("int cpp_la_left = 2;") == 2
+    assert code.count("cpp_la_left--;") == 2 * 2

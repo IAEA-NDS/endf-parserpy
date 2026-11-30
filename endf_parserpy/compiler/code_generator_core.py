@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/05
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -39,7 +39,10 @@ from .cpp_types.cpp_type_scalar.auxiliary import init_readflag
 from .lookahead_management import (
     init_lookahead_counter,
     remove_lookahead_counter,
-    decrease_lookahead_counter,
+    count_lookahead_unit,
+    start_runtime_counting,
+    runtime_counter_definition,
+    lookahead_end_check,
     in_lookahead,
     should_proceed,
 )
@@ -349,46 +352,60 @@ def generate_code_from_parsetree(node, vardict):
         return ""
 
     if is_send(node):
-        return generate_code_for_send(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_send(node, vardict)
     elif is_head_or_cont(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_cont(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_cont(node, vardict)
     elif is_dir(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_dir(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_dir(node, vardict)
     elif is_tab1(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_tab1(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_tab1(node, vardict)
     elif is_tab2(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_tab2(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_tab2(node, vardict)
     elif is_list(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_list(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_list(node, vardict)
     elif is_text(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_text(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_text(node, vardict)
     elif is_intg(node):
-        decrease_lookahead_counter(vardict)
-        return generate_code_for_intg(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_intg(node, vardict)
     elif is_abbreviation(node):
         register_abbreviation(node, vardict)
     elif is_for_loop(node):
+        _start_runtime_counting_if_in_lookahead(vardict)
         return generate_code_for_loop(node, vardict)
     elif is_repeat_loop(node):
+        _start_runtime_counting_if_in_lookahead(vardict)
         return generate_code_for_repeat_loop(node, vardict)
     elif is_if_clause(node):
+        _start_runtime_counting_if_in_lookahead(vardict)
         return generate_code_for_if_clause(node, vardict)
     elif is_section(node):
         return generate_code_for_section(node, vardict)
     elif is_stop(node):
-        return generate_code_for_stop(node, vardict)
+        code = count_lookahead_unit(vardict)
+        return code + generate_code_for_stop(node, vardict)
 
     code = ""
     if isinstance(node, Tree):
         for child in node.children:
             code += generate_code_from_parsetree(child, vardict)
     return code
+
+
+def _start_runtime_counting_if_in_lookahead(vardict):
+    # neither the number of iterations of a record loop nor the branch of
+    # an if clause within the records of a lookahead is known in the
+    # recipe text, so the rest of the lookahead is counted at run time
+    # (see lookahead_management.py)
+    if in_lookahead(vardict):
+        start_runtime_counting(vardict)
 
 
 def new_section_scope(sectok, vardict):
@@ -509,20 +526,18 @@ def generate_code_for_if_statement(node, vardict):
     if_head = get_child(node, "if_head")
     if_body = get_child(node, "if_body")
     lookahead_option = get_child(node, "lookahead_option", nofail=True)
-    if in_lookahead(vardict) or lookahead_option is not None:
-        if in_lookahead(vardict) and lookahead_option is not None:
+    if lookahead_option is not None:
+        if in_lookahead(vardict):
             raise TypeError("nested lookahead is not possible")
         orig_vardict = vardict
         vardict = orig_vardict.copy()
-
-    if lookahead_option is not None:
         la_expr = get_child(lookahead_option, "expr")
         la_expr_str = transform_nodes(la_expr.children[0], node2str)
         la_steps = int(la_expr_str)
         init_lookahead_counter(la_steps, vardict)
 
     code = ""
-    if in_lookahead(vardict):
+    if lookahead_option is not None:
         code = cpp.concat(
             [
                 cpp.comment("if statement evaluation with lookahead"),
@@ -532,6 +547,7 @@ def generate_code_for_if_statement(node, vardict):
         )
 
         la_body_code = generate_code_from_parsetree(if_body, vardict)
+        la_body_code = runtime_counter_definition(vardict) + la_body_code
         logical_expr_str = logical_expr2cppstr(if_head, vardict)
         vardef_code = generate_vardefs(vardict, save_state=True)
         code += cpp.indent_code(
@@ -553,9 +569,8 @@ def generate_code_for_if_statement(node, vardict):
                 )
             )
         )
-        if lookahead_option is not None:
-            remove_lookahead_counter(vardict)
-            vardict = orig_vardict
+        remove_lookahead_counter(vardict)
+        vardict = orig_vardict
         code += cpp.indent_code(
             cpp.pureif(
                 condition="cpp_found_match",
@@ -564,6 +579,10 @@ def generate_code_for_if_statement(node, vardict):
         )
         code += cpp.close_block()
     else:
+        # also within the records of a lookahead: the condition is
+        # evaluated with the variables read so far (an unread variable
+        # makes a comparison false) and the body is read once, as in
+        # EndfParserPy
         logical_expr_str = logical_expr2cppstr(if_head, vardict)
         code += cpp.pureif(
             condition=logical_expr_str,
@@ -773,7 +792,7 @@ def generate_code_for_tab1(node, vardict):
     if not should_proceed(vardict):
         return code
     # reading the tab body counts as one lookahead step
-    decrease_lookahead_counter(vardict)
+    code += count_lookahead_unit(vardict)
 
     sectok = None
     if table_name is not None:
@@ -855,7 +874,7 @@ def generate_code_for_tab2(node, vardict):
     if not should_proceed(vardict):
         return code
     # reading the tab body counts as one lookahead step
-    decrease_lookahead_counter(vardict)
+    code += count_lookahead_unit(vardict)
 
     sectok = None
     if table_name is not None:
@@ -923,7 +942,7 @@ def generate_code_for_list(node, vardict):
     if not should_proceed(vardict):
         return code
     # reading the list body is considered as one lookahead step
-    decrease_lookahead_counter(vardict)
+    code += count_lookahead_unit(vardict)
 
     list_name_node = get_child(node, "list_name", nofail=True)
     list_body_node = get_child(node, "list_body")
@@ -1102,6 +1121,9 @@ def generate_code_for_repeat_loop(node, vardict):
     )
     code += cpp.indent_code(init_readflag(loopvar, val=True))
     body_code = generate_code_from_parsetree(repeat_body, vardict)
+    # within a lookahead counted at run time, the until condition is not
+    # evaluated once the units are used up, as in EndfParserPy
+    body_code += lookahead_end_check(vardict)
     # insert conditional break statement
     logical_expr_str = logical_expr2cppstr(until_cond, vardict)
     body_code += cpp.pureif(

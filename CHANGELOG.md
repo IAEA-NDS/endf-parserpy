@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `list_parsed_sections` and `list_unparsed_sections` accept a material of an `EndfFile` (a `MaterialView`, whose sections are parsed if they have not been) and any mapping; they raised `AttributeError: 'MaterialView' object has no attribute 'items'`.
 - `EndfFloat` no longer defines `__rlt__`, `__rle__`, `__rgt__` and `__rge__`, which are not part of the comparison protocol and were never called; a comparison with an `EndfFloat` on the right uses the swapped comparison, as before.
 - The docstrings of `math_mul`, `math_div`, `math_add` and `math_sub` say that they take numbers, lists and tuples (not numpy arrays), as those of `math_op` and `math_neg`.
+- `EndfParserCpp` skips the branch of `if … [lookahead=n]` when writing if its condition compares an element of an array missing from the dictionary, as `EndfParserPy` does; e.g. `if X[1] != 0 [lookahead=1]` with `X` assigned in the records of the branch entered it and failed with `KeyError: 'X'`. No recipe of the shipped flavors has this construct.
 
 ## [0.19.0] - 2026-11-19
 

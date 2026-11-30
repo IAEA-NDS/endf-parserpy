@@ -18,6 +18,23 @@ class CppListBody;
 struct cpp_tolerated_log;
 
 
+// The MAT/MF/MT columns (67-75) of the last line whose MAT, MF and MT
+// fields were checked (see cpp_control_fields), and their numbers. The
+// check depends on these nine columns only, so that a line with the
+// same nine columns, e.g. the next line of the same section, holds the
+// same numbers and needs no check. Starts with blank columns, whose
+// numbers are zero.
+struct CppControlFields {
+  CppControlFields() : mat(0), mf(0), mt(0) {
+    std::memset(columns, ' ', sizeof(columns));
+  }
+  char columns[9];
+  int mat;
+  int mf;
+  int mt;
+};
+
+
 struct ParsingOptions {
   bool ignore_number_mismatch;
   bool ignore_zero_mismatch;
@@ -53,6 +70,9 @@ struct ParsingOptions {
   // tape structure of the flavor).
   TapeRules tape;
   bool tape_given;
+  // Not an option: the control fields of the last line checked (see
+  // cpp_control_fields).
+  CppControlFields control_fields;
 };
 
 
@@ -76,7 +96,8 @@ inline ParsingOptions default_parsing_options() {
     nullptr,  // current_template
     nullptr,  // tolerated
     cpp_endf6_tape_rules(),  // tape
-    false  // tape_given
+    false,  // tape_given
+    CppControlFields()  // control_fields
   };
 }
 
@@ -137,6 +158,7 @@ namespace pybind11 { namespace detail {
       value.memory_input = nullptr;
       value.current_template = nullptr;
       value.tolerated = nullptr;
+      value.control_fields = CppControlFields();
 
       if (! d.contains("ignore_number_mismatch")) {
         value.ignore_number_mismatch = default_opts.ignore_number_mismatch;
@@ -2995,13 +3017,39 @@ inline int cpp_read_mt_number(const char *str) {
 }
 
 
-// Raise an error if one of the MAT, MF and MT fields of a line is not
-// accepted by cpp_int_columns_to_int (see cpp_read_mat_number), for a
-// line whose numbers are not needed otherwise.
-inline void cpp_check_control_fields(const char *str) {
-  cpp_read_mat_number(str);
-  cpp_read_mf_number(str);
-  cpp_read_mt_number(str);
+// The part of cpp_control_fields for a line whose MAT/MF/MT columns
+// differ from those of the last line checked: the MAT, MF and MT fields
+// are read in this order, and an error is raised for the first one not
+// accepted by cpp_int_columns_to_int (see cpp_read_mat_number); the
+// columns and their numbers are kept for the next line. Out of line, as
+// it runs for a few lines of a section only (e.g. its first line and
+// the SEND record).
+CPP_DECIMAL_NOINLINE inline void cpp_read_control_fields(
+  const char *str, CppControlFields& fields
+) {
+  int mat = cpp_read_mat_number(str);
+  int mf = cpp_read_mf_number(str);
+  int mt = cpp_read_mt_number(str);
+  std::memcpy(fields.columns, str + 66, sizeof(fields.columns));
+  fields.mat = mat;
+  fields.mf = mf;
+  fields.mt = mt;
+}
+
+
+// Check the MAT, MF and MT fields of a line (at least 75 columns, see
+// cpp_read_control_fields) and return their numbers. A line whose
+// columns 67-75 are those of the last line checked (most lines: all
+// lines of a section have the same) holds the same numbers, which are
+// returned without reading the fields again.
+inline const CppControlFields& cpp_control_fields(
+  const char *str, ParsingOptions &parse_opts
+) {
+  CppControlFields& fields = parse_opts.control_fields;
+  if (std::memcmp(str + 66, fields.columns, sizeof(fields.columns)) != 0) {
+    cpp_read_control_fields(str, fields);
+  }
+  return fields;
 }
 
 
@@ -3683,7 +3731,7 @@ inline void cpp_read_line(
   } else {
     // the MAT/MF/MT fields must hold numbers also if they are not
     // compared, as EndfParserPy reads them for every line
-    cpp_check_control_fields(line.data());
+    cpp_control_fields(line.data(), parse_opts);
   }
 }
 
@@ -4867,13 +4915,13 @@ inline py::list read_section_verbatim(
     // SEND record, or the first line of the next section or of the
     // material after the tape head), so that the numbers of a line are
     // compared here and not in cpp_read_line; the fields must hold
-    // numbers in any case
+    // numbers in any case (checked and read in one step)
     content_size = cpp_read_padded_line(line, cont, parse_opts);
-    cpp_check_control_fields(line.data());
+    const CppControlFields& fields = cpp_control_fields(line.data(), parse_opts);
     // a blank MF/MT field (e.g. of a tape header) reads as zero, as in
     // EndfParserPy and everywhere else in this parser
-    curmf = cpp_read_mf_number(line.data());
-    curmt = cpp_read_mt_number(line.data());
+    curmf = fields.mf;
+    curmt = fields.mt;
     if (curmf != mf || curmt != mt) break;
     // with validate_control_records, every line of the section has the
     // MAT number of its first line, as in a section read with its recipe

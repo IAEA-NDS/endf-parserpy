@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `MaterialView.get_sections(include)` of `EndfFile` parses several sections of a material with a few calls of the parser instead of one call per section and returns them by `(MF, MT)`; the selection has the form of the `include` argument of `parsefile` (e.g. `3` or `[3, (1, 451)]`). The result, the cache, the errors and the warnings about tolerated mismatches are those of `material[mf, mt]` for each section. Over the 558 files of the ENDF/B-VIII.1 neutron sublibrary (warm cache, one core), opening each file with `EndfFile` and parsing its MF=3 sections with `get_sections` takes 740 ms, with `material[mf, mt]` 1404 ms and with `parsefile(include=(3,))` 1918 ms. The guide on multi-material files says when a full `parsefile` is the better choice.
+
 ### Changed
 
 - `check_framing` (`endf_parserpy.tape`): the options `accept_non_ascii`, `accept_spaces` and `accept_d_exponent` default to `True`, as the parser options of the same names, so that the check with the default options is that of a full parse with the default options of the parsers, as documented; a SEND record with ` 0.00000D+0` or `  0. 0000+0` in a float field was reported, although the parsers read it. Pass the three options as `False` for the former, strict check. `endf-cli validate` is unchanged: it passes the options of its parser, which are all `False` by default.
@@ -21,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Faster `endf-cli validate`: with the C++ parser, the strict defaults of the options of the framing check and a flavor with the tape structure of ENDF-6 (all except `gendf`), a file is first parsed once as a whole; a file of one material that parses without a tolerated mismatch passes without the scan of its framing records, the `EndfFile` and the parses of its MFs, any other file is validated as before, with the same report. The sections of an MF are read from the file in one span, and their lines are counted only for the report of tolerated mismatches. Over the 558 files of the ENDF/B-VIII.1 neutron sublibrary, `endf-cli validate` takes about 3.0 s instead of 4.5 s, also with `--ignore_zero_mismatch` (3.1 s instead of 4.6 s), with the same output.
 - Faster `EndfParserCpp`: the check of the MAT, MF and MT fields of every line, added in 0.19.0, had made `parse` and `parsefile` 3–5 % slower than in 0.18. A line whose columns 67–75 are those of the last line checked (e.g. every line of a section after its first) holds the same numbers and is not checked again, and the lines of a section kept as lines (`include`/`exclude`) read their MF and MT numbers once; `parsefile` over the ENDF/B-VIII.1 neutron sublibrary takes about 2 % less time than before, over the ENDF/B-VIII.0 decay sublibrary about 1.5 % less. The same lines are checked, the same fields accepted and rejected, with the same errors.
 - Faster `TapeIndex.from_file` and so `EndfFile` construction: with the C++ module installed, the structural scan of the file runs in C++, whichever parser is used, with the same index and the same errors as the Python scan, which remains the fallback without the C++ module; over the 558 files of the ENDF/B-VIII.1 neutron sublibrary (1342 MB, warm cache, one core) `TapeIndex.from_file` takes 314 instead of 986 ms (3.1x) and `EndfFile(path)` 329 instead of 1001 ms, over the 3821 files of the ENDF/B-VIII.0 decay sublibrary 92 instead of 224 ms (2.4x).
+
+- Faster `EndfFile` construction: whether the tape structure frees the order of the sections is computed once per tape structure instead of once per file, about 8 us less per file; over the 3821 files of the ENDF/B-VIII.0 decay sublibrary `EndfFile(path)` takes 112 instead of 144 ms.
 
 ### Fixed
 

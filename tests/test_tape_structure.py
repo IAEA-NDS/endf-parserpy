@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/17
-# Last modified:   2026/11/24
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -235,3 +235,26 @@ def test_tape_structure_in_a_module_of_its_own(flavor):
         "endf_parserpy.endf_recipes.tape_structures." + folder
     )
     assert catalogue._tape_structure_spec(flavor) is module.TAPE_STRUCTURE
+
+
+@pytest.mark.parametrize(
+    "spec, free",
+    [
+        (None, False),
+        ({"mf_order": "free"}, True),
+        ({"mt_order": "free"}, True),
+        ({"mf": {33: {"mt_order": "free"}}}, True),
+        ({"send": False, "repeat": True}, False),
+    ],
+)
+def test_endf_file_order_rule_of_tape_structure(spec, free):
+    # EndfFile computes whether a tape structure frees the order of the
+    # sections once per structure; the result is that of every MF
+    from endf_parserpy.tape.endf_file import _frees_order
+
+    ts = TapeStructure.from_spec(spec)
+    expected = not (ts.mf_ascending and all(ts.mt_ascending(mf) for mf in range(100)))
+    assert expected == free
+    assert _frees_order(ts) == free
+    # an equal structure, e.g. unpickled, gives the same result
+    assert _frees_order(pickle.loads(pickle.dumps(ts))) == free

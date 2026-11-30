@@ -32,6 +32,7 @@ byte-for-byte but is not necessarily byte-identical overall -- the same
 guarantee the ordinary writer gives.
 """
 
+import functools
 import os
 import re
 import sys
@@ -257,6 +258,16 @@ def _value_match(field, value, tol):
     return field == value
 
 
+@functools.lru_cache(maxsize=32)
+def _frees_order(ts):
+    """Whether the tape structure ``ts`` frees the order of the sections
+    of a material: the MF numbers or the MT numbers of an MF need not be
+    ascending. Computed once per tape structure (an immutable, hashable
+    object), not once per :class:`EndfFile`, which matters for many small
+    files."""
+    return not (ts.mf_ascending and all(ts.mt_ascending(mf) for mf in range(100)))
+
+
 def _tpid_or_default(index):
     """The tape head record of ``index``, or the default one.
 
@@ -479,10 +490,7 @@ class EndfFile:
         self._ts = TapeStructure.from_spec(
             getattr(self._parser, "tape_structure", None)
         )
-        self._free_order = not (
-            self._ts.mf_ascending
-            and all(self._ts.mt_ascending(mf) for mf in range(100))
-        )
+        self._free_order = _frees_order(self._ts)
 
     def _ensure_valid(self):
         """Raise if the object was invalidated by an export onto its source.

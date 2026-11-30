@@ -82,8 +82,33 @@ def _from_file(path, **kwargs):
         return (type(exc).__name__, str(exc))
 
 
-@pytest.fixture(params=["numpy", "python"])
+@pytest.fixture(autouse=True)
+def python_scan(monkeypatch):
+    # the tests of the Python scan: the C++ scan is not used (see
+    # test_tape_index_cpp_scan.py), except for the kernel "cpp"
+    monkeypatch.setattr(tape_index, "_FORCE_PYTHON_SCAN", True)
+
+
+def _python_scan_env():
+    # the environment of a fresh process with the Python scan forced
+    env = dict(os.environ)
+    pkg_root = str(Path(endf_parserpy.__file__).parent.parent)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [pkg_root] + [p for p in [env.get("PYTHONPATH")] if p]
+    )
+    env[tape_index._FORCE_PYTHON_SCAN_VARIABLE] = "1"
+    return env
+
+
+@pytest.fixture(params=["numpy", "python", "cpp"])
 def kernel(request, monkeypatch):
+    if request.param == "cpp":
+        # the C++ scan against the record-by-record Python scan
+        monkeypatch.setattr(tape_index, "_FORCE_PYTHON_SCAN", False)
+        monkeypatch.setattr(tape_index, "_cpp_scan_function", tape_index._NOT_LOADED)
+        if tape_index._cpp_tape_scan() is None:
+            pytest.skip("the C++ module with the function _tape_scan is not available")
+        return request.param
     if request.param == "numpy":
         np = pytest.importorskip("numpy")
     else:
@@ -238,11 +263,7 @@ def test_from_file_without_numpy(tmp_path):
         "assert sys.modules['numpy'] is None\n"
         "sys.stdout.buffer.write(pickle.dumps(idx))\n"
     )
-    env = dict(os.environ)
-    pkg_root = str(Path(endf_parserpy.__file__).parent.parent)
-    env["PYTHONPATH"] = os.pathsep.join(
-        [pkg_root] + [p for p in [env.get("PYTHONPATH")] if p]
-    )
+    env = _python_scan_env()
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, cwd=tmp_path, env=env
     )
@@ -298,11 +319,7 @@ def test_scan_imports_numpy_for_large_files(tmp_path):
         "assert 'numpy' in sys.modules and calls\n"
         "sys.stdout.buffer.write(pickle.dumps((small, large)))\n"
     )
-    env = dict(os.environ)
-    pkg_root = str(Path(endf_parserpy.__file__).parent.parent)
-    env["PYTHONPATH"] = os.pathsep.join(
-        [pkg_root] + [p for p in [env.get("PYTHONPATH")] if p]
-    )
+    env = _python_scan_env()
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, cwd=tmp_path, env=env
     )

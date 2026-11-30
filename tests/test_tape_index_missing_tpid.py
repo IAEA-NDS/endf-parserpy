@@ -64,8 +64,16 @@ def _materials_canon(index, shift=0):
     return mats
 
 
-@pytest.fixture(params=["numpy", "python"])
+@pytest.fixture(params=["numpy", "python", "cpp"])
 def kernel(request, monkeypatch):
+    # the Python scan with and without numpy, and the C++ scan
+    if request.param == "cpp":
+        monkeypatch.setattr(tape_index, "_FORCE_PYTHON_SCAN", False)
+        monkeypatch.setattr(tape_index, "_cpp_scan_function", tape_index._NOT_LOADED)
+        if tape_index._cpp_tape_scan() is None:
+            pytest.skip("the C++ module with the function _tape_scan is not available")
+        return request.param
+    monkeypatch.setattr(tape_index, "_FORCE_PYTHON_SCAN", True)
     if request.param == "numpy":
         np = pytest.importorskip("numpy")
     else:

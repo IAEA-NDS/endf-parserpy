@@ -304,6 +304,107 @@ Both parsers check this rule when they are created and raise a
 and the two statements.
 
 
+.. _while_loop_sec:
+
+Loops that test before each iteration
+-------------------------------------
+
+Some sections have a run of records whose number is given nowhere and
+which ends where the next record has another form. A ``for`` loop needs
+the number of iterations, a ``repeat`` loop tests the record just read
+and so cannot stop before a record of another kind, and an if statement
+with lookahead decides once. The ``while`` loop tests a condition before
+each iteration, with a lookahead:
+
+.. code:: text
+
+    while [VARNAME=expr] condition [lookahead=n]:
+        statements
+    endwhile
+
+Both brackets are mandatory. The loop variable ``VARNAME`` starts at the
+value of ``expr``. The condition has the syntax of the condition of an
+if statement, and ``n`` is a literal integer, as for an if statement.
+
+**Reading.** Before each iteration, the parser reads the body ahead with
+the current value of the loop variable, as the lookahead of an if
+statement does: the first ``n`` record units, with lenient checks,
+counted at run time, and all changes are undone afterwards. A record of
+another section, e.g. the SEND record, also ends this lookahead. The
+condition is then evaluated with the variables read. If it is true, the
+body is read, the loop variable is increased by 1 and the next
+iteration is tested; otherwise the loop ends. The loop may have no
+iterations; the arrays of its body are then absent from the dictionary,
+as for a ``for`` loop without iterations. After the loop, the loop
+variable is not defined, as after a ``repeat`` loop.
+
+**Writing.** The condition is evaluated with the dictionary for the
+current value of the loop variable. :class:`~endf_parserpy.EndfParserCpp`
+reads the records of the body ahead from the dictionary to do so,
+without a limit of units.
+
+**Missing variables.** An element of an array assigned in the body that
+the condition uses and that is missing ends the loop: the lookahead did
+not read it, e.g. at the SEND record or at the end of the data, or the
+dictionary does not have it. Any other missing variable of the
+condition is an error, when reading and when writing, in both parsers,
+e.g. a scalar read in a branch of an if clause that was not taken, or an
+array that the body does not assign. The message names the variable and
+the while statement.
+
+**Static checks.** Both parsers check the while loops of the recipes
+when they are created and raise a ``WhileLoopError``, a
+:exc:`ValueError`, with the same message, if
+
+- the condition uses no element of an array assigned in the body with
+  the loop variable itself as an index, e.g. ``X[k]``, or ``X[k,j]``
+  with ``j`` from an enclosing loop; such an element ends the loop;
+- an index in the condition contains the loop variable in another form,
+  e.g. ``X[k+1]`` or ``X[k-1]``;
+- the loop variable is the variable of an enclosing loop;
+- a variable of the condition occurs neither in a record or an
+  abbreviation before the loop nor in its body, e.g. a misspelled name.
+
+The lookahead of a while loop follows the rule above: it must not be
+within the records of another lookahead, and no other lookahead may be
+within its records, i.e. within the first ``n`` units of its body.
+
+As an example, a section with a run of LIST records with ``L2 = 0``
+followed by a run of LIST records with ``L2 > 0``, neither of whose
+numbers is given in the file:
+
+.. code:: text
+
+    [MAT, 6, MT/ ZA, AWR, NL, NZ, 0, 0] HEAD
+    while [k=1] IGA[k] == 0 [lookahead=1]:
+        [MAT, 6, MT/ TEMP, 0.0, 2, IGA[k], NL*NZ*2, IGP[k]/
+            {{FA[k,iz,il]}{il=1 to NL}}{iz=1 to NZ}
+            {{PA[k,iz,il]}{il=1 to NL}}{iz=1 to NZ} ] LIST
+    endwhile
+    while [i=1] IGB[i] > 0 [lookahead=1]:
+        [MAT, 6, MT/ TEMP, 0.0, NG[i], IGB[i], NL*NZ*NG[i], IG[i]/
+            {{{M[i,ig,iz,il]}{il=1 to NL}}{iz=1 to NZ}}{ig=1 to NG[i]} ] LIST
+    endwhile
+    SEND
+
+The first loop ends at the first record with ``IGA[k]`` not 0, which
+the second loop reads, and the second loop ends at the SEND record.
+
+A ``repeat`` loop gets no lookahead option: it tests after each
+iteration, so it runs at least once, and a run that may be empty would
+need an if statement with lookahead around it; the lookahead of the
+``until`` condition would then be within the records of that if
+statement, which the rule above rejects, and the condition would have
+to be written twice, once for the next value of the loop variable.
+
+When writing with ``check_arrays=True``,
+:class:`~endf_parserpy.EndfParserPy` reports elements of the arrays of
+the body after the end of the loop as not accessed, e.g. ``PA[3]`` if
+``IGA[3]`` is 5. :class:`~endf_parserpy.EndfParserCpp` has no such
+check: it writes the records up to the end of the loop without an
+error, as for any other record.
+
+
 .. _tape_structure_sec:
 
 The tape structure of a custom format

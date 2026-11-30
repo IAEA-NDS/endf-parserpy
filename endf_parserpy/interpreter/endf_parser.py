@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/21
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -49,6 +49,7 @@ from .meta_control_utils import (
     remove_working_vars,
 )
 from .lookahead_management import should_proceed
+from endf_parserpy.utils.lookahead_records import check_recipe_dict_lookahead_nesting
 from .endf_utils import (
     read_cont,
     write_cont,
@@ -510,6 +511,9 @@ class EndfParserPy(EndfParserBase):
         self.tape_structure = tape_structure
         self.material_form = material_form
         self.tree_dic = get_recipe_parsetree_dic(recipes)
+        # the rule against nested lookaheads, with the same message as in
+        # the C++ generator (perform_lookahead rejects them as well)
+        check_recipe_dict_lookahead_nesting(self.tree_dic, recipes)
         self.parsing_funs = parsing_funs if parsing_funs is not None else {}
         # array_type="numpy": kinds of the variables recorded while parsing
         self._numpy_forms = None

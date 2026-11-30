@@ -87,6 +87,14 @@ def runtime_counter_definition(vardict):
     return code
 
 
+def lookahead_end(vardict):
+    """The code that ends a lookahead counted at run time, for a statement
+    after its records (see :func:`count_lookahead_unit`)."""
+    return cpp.statement(
+        'throw std::out_of_range("record units of the lookahead used up")'
+    )
+
+
 def lookahead_end_check(vardict):
     """The code that ends a lookahead counted at run time if its units are
     used up; empty otherwise."""

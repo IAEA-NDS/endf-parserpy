@@ -13,6 +13,10 @@ from endf_parserpy.recipe_parser import get_recipe_parser
 from endf_parserpy.recipe_parser.tree import Tree
 from endf_parserpy.recipe_parser.tree import Token
 from endf_parserpy.utils.tree_utils import get_child, get_name
+from endf_parserpy.utils.lookahead_records import (
+    check_lookahead_nesting,
+    recipe_label,
+)
 from .expr_utils.custom_nodes import VariableToken
 from .expr_utils.tree_walkers import (
     transform_nodes,
@@ -42,6 +46,8 @@ from .lookahead_management import (
     count_lookahead_unit,
     start_runtime_counting,
     runtime_counter_definition,
+    counts_at_runtime,
+    lookahead_end,
     lookahead_end_check,
     in_lookahead,
     should_proceed,
@@ -139,6 +145,11 @@ def generate_cpp_parse_or_write_fun(
     fun_setup = "" if fun_setup is None else fun_setup
 
     parsetree = parser.parse(endf_recipe)
+    # the rule against nested lookaheads, with the same message as in
+    # EndfParserPy (the generator rejects them as well, see
+    # generate_code_for_if_statement)
+    label = None if mf is None else recipe_label(mf, mt)
+    check_lookahead_nesting(parsetree, endf_recipe, label)
     parsetree = transform_nodes(parsetree, simplify_expr_node)
     parsetree = transform_nodes_inplace(parsetree, node_and_kids_to_ParseNode)
     if tree_analysis is not None:
@@ -528,6 +539,12 @@ def generate_code_for_if_statement(node, vardict):
     lookahead_option = get_child(node, "lookahead_option", nofail=True)
     if lookahead_option is not None:
         if in_lookahead(vardict):
+            # counted at run time, e.g. after an if clause whose branches
+            # use up the units, the lookahead ends here; the rule against
+            # nested lookaheads (check_lookahead_nesting) ensures that its
+            # records are used up
+            if counts_at_runtime(vardict):
+                return lookahead_end(vardict)
             raise TypeError("nested lookahead is not possible")
         orig_vardict = vardict
         vardict = orig_vardict.copy()

@@ -223,3 +223,28 @@ else:
 endif
 SEND
 """
+
+
+# a lookahead after an if clause whose branches use up the records of
+# another lookahead (allowed; counted at run time from the if clause)
+ENDF_RECIPE_MF11_MT11 = """
+[MAT,MF,MT/ 0.0, 0.0, 0, 0, 0, 0] HEAD
+if A > 0 [lookahead=2]:
+    [MAT,MF,MT/ 0.0, 0.0, A, 0, 0, 0] CONT
+    if A > 1:
+        [MAT,MF,MT/ 0.0, 0.0, X, 0, 0, 0] CONT
+    else:
+        [MAT,MF,MT/ 0.0, 0.0, Y, 0, 0, 0] CONT
+    endif
+    if B > 0 [lookahead=1]:
+        [MAT,MF,MT/ 0.0, 0.0, B, 0, 0, 0] CONT
+    else:
+        [MAT,MF,MT/ 0.0, 0.0, C, 0, 0, 0] CONT
+    endif
+else:
+    [MAT,MF,MT/ 0.0, 0.0, D, 0, 0, 0] CONT
+    [MAT,MF,MT/ 0.0, 0.0, G, 0, 0, 0] CONT
+    [MAT,MF,MT/ 0.0, 0.0, H, 0, 0, 0] CONT
+endif
+SEND
+"""

@@ -97,6 +97,7 @@ from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT7
 from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT8
 from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT9
 from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT10
+from .endf_recipe_mf11 import ENDF_RECIPE_MF11_MT11
 
 endf_recipe_dictionary = {}
 defdic(endf_recipe_dictionary, (2, 1), ENDF_RECIPE_MF2_MT1)
@@ -175,3 +176,4 @@ defdic(endf_recipe_dictionary, (11, 7), ENDF_RECIPE_MF11_MT7)
 defdic(endf_recipe_dictionary, (11, 8), ENDF_RECIPE_MF11_MT8)
 defdic(endf_recipe_dictionary, (11, 9), ENDF_RECIPE_MF11_MT9)
 defdic(endf_recipe_dictionary, (11, 10), ENDF_RECIPE_MF11_MT10)
+defdic(endf_recipe_dictionary, (11, 11), ENDF_RECIPE_MF11_MT11)

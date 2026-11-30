@@ -18,7 +18,7 @@ records stops once they are used up; the until condition of a
 ``repeat`` loop is then not evaluated, as its variables may not have
 been read.
 
-The recipes MF11/MT1 to MF11/MT10 of the test flavor
+The recipes MF11/MT1 to MF11/MT11 of the test flavor
 (endf_recipes/test/endf_recipe_mf11.py) have an else branch that reads
 the same records under other names, so that the branch chosen can be
 seen in the dictionary. Each case is read by both parsers, which must
@@ -224,6 +224,23 @@ CASES = {
         10,
         [_head(), _cont(-1), _cont(2)],
         {"D", "G"},
+    ),
+    # a lookahead after an if clause whose branches use up the records
+    # of another lookahead
+    "lookahead_after_if_clause_if": (
+        11,
+        [_head(), _cont(2), _cont(3), _cont(4)],
+        {"A", "X", "B"},
+    ),
+    "lookahead_after_if_clause_else": (
+        11,
+        [_head(), _cont(1), _cont(3), _cont(-4)],
+        {"A", "Y", "C"},
+    ),
+    "lookahead_after_if_clause_outer_else": (
+        11,
+        [_head(), _cont(-1), _cont(3), _cont(4)],
+        {"D", "G", "H"},
     ),
 }
 

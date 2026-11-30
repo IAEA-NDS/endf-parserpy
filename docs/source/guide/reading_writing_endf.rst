@@ -131,6 +131,13 @@ For example, to include everything of MF=6 and only MT=1 from MF=3,
 specify ``include=[6, [3, 1]]``. The MF/MT pair can be given as a
 list or a tuple, e.g. ``include=[6, (3, 1)]``, in both parsers.
 
+With ``include``, the whole file is still read and the raw lines of
+all other sections are built. To parse a few sections of a large
+file, an :class:`~endf_parserpy.EndfFile` with its method
+:meth:`~endf_parserpy.tape.MaterialView.get_sections` is faster, as it
+reads only the selected sections (see
+:ref:`the guide on multi-material files <multimaterial_selective_parsing_sec>`).
+
 If one wants to check which MF/MT sections have been parsed,
 one can utilize the
 :func:`~endf_parserpy.list_parsed_sections` and

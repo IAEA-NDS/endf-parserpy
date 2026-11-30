@@ -163,6 +163,60 @@ for how to change it):
 
    section = endf_file[0][3, 2]       # parsed MF=3/MT=2 section, a read-only mapping
 
+.. _multimaterial_selective_parsing_sec:
+
+Several sections of a material are parsed together by the
+:meth:`~endf_parserpy.tape.MaterialView.get_sections` method.
+It takes the selection in the form of the ``include`` argument of
+:func:`~endf_parserpy.EndfParserPy.parsefile` (an MF number, or a list
+of MF numbers and ``(MF, MT)`` pairs; see
+:doc:`reading_writing_endf`) and returns a dictionary of the
+sections by ``(MF, MT)``:
+
+.. code:: Python
+
+   sections = endf_file[0].get_sections(3)              # all MF=3 sections
+   sections = endf_file[0].get_sections([3, (1, 451)])  # and MF=1/MT=451
+   total = sections[3, 1]
+
+Each value is the view that ``material[mf, mt]`` returns. The sections
+are parsed with a few calls of the parser instead of one call per
+section, which is faster for many small sections. Otherwise, the
+method behaves as ``material[mf, mt]`` for each selected section: it
+keeps the parsed sections in the cache, returns an edited section as it
+is, warns about tolerated mismatches per section and raises
+:class:`~endf_parserpy.tape.SectionParseError` for a section that fails
+to parse (with ``on_error='mark'``, the other selected sections are
+parsed nonetheless). A selected ``(MF, MT)`` pair that the material does
+not have raises a :exc:`KeyError`, an MF number without sections
+selects nothing.
+
+This is the fastest way to parse only some sections of a large file,
+e.g. the cross sections (MF=3) of the files of a neutron library:
+
+.. code:: Python
+
+   from endf_parserpy import EndfFile, EndfParserFactory
+
+   parser = EndfParserFactory.create(select='fastest')
+   for path in library_files:
+       for material in EndfFile(path, parser=parser):
+           cross_sections = material.get_sections(3)
+
+Only the selected sections are read from the file and parsed. The
+``include`` argument of :func:`~endf_parserpy.EndfParserPy.parsefile`
+also parses only the selected sections, but it reads the whole file and
+still builds the raw lines (lists of strings) of all other sections.
+A ``parsefile`` is the better choice in two cases:
+
+- If the selected sections make up most of the file, e.g. MF=7 of a
+  thermal scattering file or MF=8 of a decay file, a full ``parsefile``
+  (without ``include``) is faster.
+- For small files, e.g. those of a decay library, ``parsefile`` with or
+  without ``include`` is faster, as building the index of an
+  :class:`~endf_parserpy.EndfFile` costs about as much as reading the
+  whole file.
+
 A whole material can also be lifted out of the tape as an
 ordinary single-material tape dictionary with the
 :meth:`~endf_parserpy.tape.MaterialView.to_tape_dict` method.

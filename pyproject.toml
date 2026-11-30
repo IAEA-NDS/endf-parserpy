@@ -35,7 +35,7 @@ classifiers = [
 
 [project.optional-dependencies]
 # numpy enables array_type="numpy" (the fastest parsing mode) and the
-# vectorized TapeIndex scan
+# vectorized Python TapeIndex scan (used without the C++ module)
 fast = ["numpy>=1.20"]
 # lark is needed for the logical expressions of `endf-cli match`
 cli = ["lark>=1.0.0"]

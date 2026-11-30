@@ -283,10 +283,12 @@ must be re-opened to continue working with it.
 .. note::
 
    The structural index that :class:`~endf_parserpy.EndfFile`
-   builds on construction is faster to compute when
-   `NumPy <https://numpy.org/>`_ is available. Installing the
-   package with the ``fast`` extra pulls in this optional
-   dependency; without it a pure-Python fallback is used.
+   builds on construction is computed in C++ if the C++ module of
+   the package is installed, whichever parser the file is opened
+   with. Without the C++ module, it is computed in Python, which
+   is faster when `NumPy <https://numpy.org/>`_ is available.
+   Installing the package with the ``fast`` extra pulls in this
+   optional dependency; without it a pure-Python fallback is used.
 
 Selecting a material by its content
 -----------------------------------

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/05/15
-# Last modified:   2026/11/23
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -24,17 +24,38 @@ index is cheap to build and completely independent of the parsing
 engine.
 
 The scan is memory-bounded: :meth:`TapeIndex.from_file` reads the file
-in chunks and never holds it wholly in memory. Within a chunk, the
-records are taken in windows of consecutive records of equal byte
-width, and the control fields of all records of a window are compared
-in one bulk operation -- with ``numpy`` if it is already imported or
-the file is large (see :func:`_numpy_for_scan`), otherwise with Python
-big-integer arithmetic -- so the per-record work runs in C.
-A record of another width (e.g. a CRLF line among LF lines, or a line
-with sequence numbers) merely starts the next window. The result is
-identical to that of the record-by-record scan used by
-:meth:`TapeIndex.from_lines`, for well-formed and malformed tapes
-alike.
+in chunks and never holds it wholly in memory.
+
+If the C++ module of the package (``endf_parserpy.cpp_parsers._flavors``,
+the module of :class:`~endf_parserpy.EndfParserCpp`) can be imported,
+:meth:`TapeIndex.from_file` runs the scan in C++, with whatever parser
+the index is built for (see :func:`_scan_file_cpp`). The C++ scan reads
+the file through the method ``readinto`` of the open file into a buffer
+of ``chunk_bytes`` bytes, carries the partial last record of a chunk
+over to the next read, and applies the records one by one, exactly as
+the record-by-record scan of :func:`_scan` does. Its buffer grows only
+for a record longer than itself, so its memory is bounded as that of
+the Python scan. Where the Python scan raises a
+:class:`TapeStructureError` (no records, no tape head, a material
+without its final MEND or TEND record, a section that occurs twice in a
+material), the C++ scan returns no result and the Python scan runs on
+the file and raises the error, with the same message and line numbers.
+Without the C++ module (a pure-Python installation), the Python scan is
+used.
+
+The Python scan takes the records of a chunk in windows of consecutive
+records of equal byte width, and the control fields of all records of a
+window are compared in one bulk operation -- with ``numpy`` if it is
+already imported or the file is large (see :func:`_numpy_for_scan`),
+otherwise with Python big-integer arithmetic -- so the per-record work
+runs in C. A record of another width (e.g. a CRLF line among LF lines,
+or a line with sequence numbers) merely starts the next window.
+
+The result of both scans is identical to that of the record-by-record
+scan used by :meth:`TapeIndex.from_lines`, for well-formed and
+malformed tapes alike. The scan of the framing check of
+``endf-cli validate`` (see framing.py), which collects the framing
+records as events, is the Python scan.
 """
 
 # postponed evaluation of the annotations (PEP 563): they need neither
@@ -77,6 +98,44 @@ def _numpy_for_scan(size):
 # default read granularity for from_file(); bounds peak memory during
 # indexing to a small multiple of this regardless of the tape size
 _DEFAULT_CHUNK_BYTES = 16 << 20
+
+# The C++ module whose function _tape_scan is the C++ scan of from_file
+# (see _cpp_tape_scan), and the environment variable that forces the
+# Python scan of from_file. The variable is private, for the tests that
+# compare the two scans: any value other than "" or "0" forces the
+# Python scan, as does _FORCE_PYTHON_SCAN = True, which is read at each
+# call of from_file.
+_CPP_SCAN_MODULE = "endf_parserpy.cpp_parsers._flavors"
+_FORCE_PYTHON_SCAN_VARIABLE = "ENDF_PARSERPY_PYTHON_TAPE_SCAN"
+_FORCE_PYTHON_SCAN = os.environ.get(_FORCE_PYTHON_SCAN_VARIABLE, "") not in ("", "0")
+
+# the function _tape_scan of the C++ module, None if the module or the
+# function is not available, _NOT_LOADED before the first look-up
+_NOT_LOADED = object()
+_cpp_scan_function = _NOT_LOADED
+
+
+def _cpp_tape_scan():
+    """Return the C++ scan (``_tape_scan`` of the C++ module) or None.
+
+    None is returned if the Python scan is forced (see
+    ``_FORCE_PYTHON_SCAN``) or the C++ module cannot be imported (e.g. a
+    pure-Python installation) or lacks the function (a module built from
+    an earlier version). The module is imported on the first call.
+    """
+    global _cpp_scan_function
+    if _FORCE_PYTHON_SCAN:
+        return None
+    if _cpp_scan_function is _NOT_LOADED:
+        import importlib
+
+        try:
+            module = importlib.import_module(_CPP_SCAN_MODULE)
+        except ImportError:
+            module = None
+        _cpp_scan_function = getattr(module, "_tape_scan", None)
+    return _cpp_scan_function
+
 
 # The kinds of the records collected by a scan with ``_ScanState.events``
 # (see framing.py): the event ``(kind, offset, line, MAT, MF, MT)`` gives
@@ -806,6 +865,67 @@ def _scan_file_into(st, fh, chunk_bytes):
             fh.seek(base)
 
 
+def _scan_file_cpp(scan, fh, chunk_bytes, ignore_missing_tpid, tape_structure):
+    """The scan of :func:`_scan_file` by the C++ scan ``scan``.
+
+    Return ``(materials, tpid)`` as :func:`_scan_file` does, or None if the
+    Python scan is to be run instead: where it raises a
+    :class:`TapeStructureError` (no records, no tape head, a material
+    without its final MEND or TEND record, a section that occurs twice in
+    a material), which it raises with the same message, and for a
+    ``chunk_bytes`` that is not a positive integer. ``fh`` is the open
+    binary file at its start.
+
+    The C++ scan reads the file with ``fh.readinto`` into a buffer of
+    ``chunk_bytes`` bytes, at most the size of the file plus one, and
+    moves the partial last record of a block to the front of the buffer
+    for the next read; the buffer grows only for a record longer than
+    itself. It returns the materials with all their sections in the order
+    of the file; a material with two sections with the same MF and MT
+    numbers is resolved here by ``_ScanState.store_section``, as by the
+    Python scan.
+    """
+    if (
+        not isinstance(chunk_bytes, int)
+        or isinstance(chunk_bytes, bool)
+        or chunk_bytes < 1
+    ):
+        return None
+    size = os.fstat(fh.fileno()).st_size
+    result = scan(
+        fh.readinto, min(chunk_bytes, size + 1), ignore_missing_tpid, SectionIndexEntry
+    )
+    if result is None:
+        return None
+    tpid, found = result
+    if tpid is not None:
+        tpid = (tpid[0].rstrip(b"\r").decode("latin-1"), tpid[1], tpid[2])
+    materials = []
+    for mat, head, offset, length, sections, repeated in found:
+        za, awr = _read_za_awr(head.decode("latin-1"))
+        entry = MaterialIndexEntry(
+            position=len(materials),
+            mat=mat,
+            za=za,
+            awr=awr,
+            byte_offset=offset,
+            byte_length=length,
+        )
+        if repeated:
+            # sections with the same MF and MT numbers: the tape structure
+            # may allow them, otherwise the Python scan raises the error
+            st = _ScanState(tape_structure=tape_structure)
+            st.cur = entry
+            for key, section in sections:
+                st.store_section(key, section)
+            if st.duplicate is not None:
+                return None
+        else:
+            entry.sections = dict(sections)
+        materials.append(entry)
+    return materials, tpid
+
+
 class TapeIndex:
     """A structural index over the materials of an ENDF tape.
 
@@ -868,7 +988,9 @@ class TapeIndex:
 
         The tape is read in blocks of about ``chunk_bytes``, so peak
         memory during indexing stays a small multiple of ``chunk_bytes``
-        regardless of the tape size. With ``ignore_missing_tpid=True``, a
+        regardless of the tape size. The scan runs in C++ if the C++
+        module of the package can be imported, otherwise in Python;
+        both give the same index and raise the same errors. With ``ignore_missing_tpid=True``, a
         tape whose first record is already a section record (instead of
         the tape head demanded by the ENDF-6 format) is accepted: the
         record starts the first material and the ``tpid_*`` attributes of
@@ -881,8 +1003,15 @@ class TapeIndex:
         path = os.fspath(path)
         ts = _tape_structure(tape_structure)
         with open(path, "rb") as fh:
-            materials, tpid = _scan_file(fh, chunk_bytes, ignore_missing_tpid, ts)
-        return cls._from_scan(path, materials, tpid)
+            result = None
+            scan = _cpp_tape_scan()
+            if scan is not None:
+                result = _scan_file_cpp(scan, fh, chunk_bytes, ignore_missing_tpid, ts)
+                if result is None:
+                    fh.seek(0)
+            if result is None:
+                result = _scan_file(fh, chunk_bytes, ignore_missing_tpid, ts)
+        return cls._from_scan(path, *result)
 
     @classmethod
     def _from_scan(cls, path, materials, tpid):

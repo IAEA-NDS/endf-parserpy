@@ -134,11 +134,13 @@ Install endf-parserpy
 .. note::
 
    `NumPy <https://numpy.org/>`_ is needed for ``array_type="numpy"``,
-   the fastest parsing mode, and speeds up the structural scan of the
+   the fastest parsing mode. The structural scan of the
    :doc:`multi-material file interface <guide/multimaterial_files>`
-   if it is already loaded (e.g. with ``array_type="numpy"``) and for
-   files of 200 MB or more; otherwise the scan runs in pure Python. To
-   install this optional dependency, add the ``fast`` extra:
+   runs in C++ if the C++ module is installed; without it, NumPy speeds
+   up the scan if it is already loaded (e.g. with
+   ``array_type="numpy"``) and for files of 200 MB or more, and
+   otherwise the scan runs in pure Python. To install this optional
+   dependency, add the ``fast`` extra:
 
    .. code:: bash
 

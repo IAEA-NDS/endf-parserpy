@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/03/28
-# Last modified:   2026/11/17
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -135,7 +135,11 @@ def generate_cpp_flavor_code(
 
 
 def _flavors_module_init(module_name, entry_names):
+    # the structural scan of TapeIndex.from_file, which needs no recipe:
+    # in this translation unit only, so that it is compiled once
     code = cpp.line("")
+    code += cpp_boilerplate_reading.tape_scan()
+    code += cpp.line("")
     for entry_name in entry_names:
         code += cpp.line(f"namespace {flavor_namespace(entry_name)} {{")
         code += cpp.statement("void register_functions(py::module_& m)", cpp.INDENT)
@@ -172,6 +176,7 @@ def _flavors_module_init(module_name, entry_names):
     code += cpp.line(f"PYBIND11_MODULE({module_name}, m) {{")
     code += cpp.indent_code(cpp_boilerplate_reading.row_selection_warning(), cpp.INDENT)
     code += cpp.statement("cpp_register_diagnostics(m)", cpp.INDENT)
+    code += cpp.statement("cpp_tape_scan::register_tape_scan(m)", cpp.INDENT)
     code += cpp.statement(
         'py::object sys_modules = py::module_::import("sys").attr("modules")',
         cpp.INDENT,

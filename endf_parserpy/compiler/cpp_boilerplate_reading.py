@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/18
-# Last modified:   2026/11/17
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -17,6 +17,16 @@ def module_header_reading():
     with open_text(
         "endf_parserpy.compiler.cpp_templates", "module_header_reading.hpp"
     ) as f:
+        code = f.read()
+
+    return code
+
+
+def tape_scan():
+    """The code of the structural tape scan of ``TapeIndex.from_file``
+    (``tape_scan.hpp``, the function ``_tape_scan``), which only the
+    module init of the module with all flavors contains."""
+    with open_text("endf_parserpy.compiler.cpp_templates", "tape_scan.hpp") as f:
         code = f.read()
 
     return code

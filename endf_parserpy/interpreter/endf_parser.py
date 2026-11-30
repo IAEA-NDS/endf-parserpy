@@ -41,6 +41,7 @@ from .endf_mapping_utils import eval_expr_without_unknown_var, get_varname
 from .meta_control_utils import (
     cycle_for_loop,
     cycle_repeat_loop,
+    cycle_while_loop,
     evaluate_if_clause,
     open_section,
     close_section,
@@ -538,6 +539,7 @@ class EndfParserPy(EndfParserBase):
         meta_actions = {}
         meta_actions["for_loop"] = self.process_for_loop
         meta_actions["repeat_loop"] = self.process_repeat_loop
+        meta_actions["while_loop"] = self.process_while_loop
         meta_actions["if_clause"] = self.process_if_clause
         meta_actions["section"] = self.process_section
         meta_actions["abbreviation"] = self.process_abbreviation
@@ -1104,6 +1106,21 @@ class EndfParserPy(EndfParserBase):
             self.datadic,
             self.loop_vars,
             self.parse_opts,
+            logger=self.logger,
+        )
+
+    def process_while_loop(self, tree):
+        if self.rwmode == "write":
+            while_head = get_child(tree, "while_head")
+            self.logbuffer.save_reduced_record_log(while_head)
+        return cycle_while_loop(
+            tree,
+            self.run_instruction,
+            self.datadic,
+            self.loop_vars,
+            self.parse_opts,
+            set_parser_state=self.set_parser_state,
+            get_parser_state=self.get_parser_state,
             logger=self.logger,
         )
 

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/09/13
-# Last modified:   2026/10/24
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -35,6 +35,16 @@ class InconsistentVariableAssignmentError(ParserException):
 
 class LoopVariableError(ParserException):
     pass
+
+
+class WhileConditionError(ParserException):
+    """A variable of the condition of a while loop is missing that is not
+    an element of an array assigned in the body of the loop (whose
+    absence ends the loop), see ``utils/while_loops.py``."""
+
+    def __init__(self, message, varname=""):
+        super().__init__(message)
+        self.varname = varname
 
 
 class NumberMismatchError(ParserException):

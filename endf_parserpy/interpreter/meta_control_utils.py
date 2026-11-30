@@ -11,6 +11,7 @@
 
 import traceback
 import logging
+from endf_parserpy.recipe_parser.tree import Tree
 from endf_parserpy.utils.tree_utils import (
     get_child,
     get_child_value,
@@ -24,6 +25,7 @@ from .endf_mapping_utils import (
     get_indexvalue,
     get_indexquants,
     get_varname,
+    get_varval,
 )
 from .lookahead_management import (
     lookahead_used_up,
@@ -34,8 +36,10 @@ from .lookahead_management import (
 from .logging_utils import write_info
 from .custom_exceptions import (
     LoopVariableError,
+    WhileConditionError,
     AbbreviationNameCollisionError,
     VariableNotFoundError,
+    IndexVariableNotFoundError,
     UnavailableIndexError,
     UnexpectedControlRecordError,
     MissingSectionError,
@@ -303,6 +307,158 @@ def cycle_repeat_loop(
             + reconstruct_tree_str(repeat_head)
             + f" ({varname} start: {start} and stop: {loopvar})",
         )
+
+
+def cycle_while_loop(
+    tree,
+    tree_handler,
+    datadic,
+    loop_vars,
+    parse_opts,
+    set_parser_state=None,
+    get_parser_state=None,
+    logger=None,
+):
+    """Execute ``while [k=start] condition [lookahead=n]: ... endwhile``.
+
+    Before each iteration, the condition is evaluated for the current
+    value of the loop variable: when reading, with the records of the
+    body read ahead as for ``if ... [lookahead=n]`` (all changes are
+    undone afterwards); when writing, with the dictionary. The loop ends
+    when the condition is false or an element of an array assigned in
+    the body is missing (see :func:`evaluate_while_condition`).
+    """
+    assert tree.data == "while_loop"
+    while_head = get_child(tree, "while_head")
+    varassign = get_child(while_head, "while_varassign")
+    varname = get_child_value(varassign, "VARNAME")
+    start_expr = get_child(varassign, "expr")
+    start = eval_expr_without_unknown_var(start_expr, datadic, loop_vars, parse_opts)
+    if float(start) != int(start):
+        raise LoopVariableError("Loop start index must evaluate to an integer")
+    start = int(start)
+    while_body = get_child(tree, "while_body")
+    if varname in loop_vars:
+        raise LoopVariableError(
+            f"The loop variable {varname} is already in use for another loop"
+        )
+    # the arrays assigned in the body and the description of the
+    # statement, annotated by the static checks (utils/while_loops.py)
+    info = tree._while_loop
+    if logger.isEnabledFor(logging.INFO):
+        write_info(
+            logger,
+            "Enter while loop "
+            + reconstruct_tree_str(while_head)
+            + f" (start value of {varname}: {start})",
+        )
+    if "array_forms" in parse_opts:
+        _array_loop_actions(tree, datadic, loop_vars, parse_opts, False)
+    cond = get_child(get_child(while_head, "if_head"), "disjunction")
+    reading = get_parser_state()["rwmode"] == "read"
+    loopvar = start
+    while True:
+        loop_vars[varname] = loopvar
+        if reading:
+            la_datadic, la_loop_vars, orig_parser_state = perform_lookahead(
+                while_head,
+                tree_handler,
+                datadic,
+                loop_vars,
+                parse_opts,
+                set_parser_state,
+                get_parser_state,
+                logger=logger,
+                body=while_body,
+                control_records=True,
+            )
+            try:
+                truthval = evaluate_while_condition(
+                    cond, info, la_datadic, la_loop_vars, parse_opts, logger=logger
+                )
+            except BaseException:
+                restore_after_failed_lookahead(
+                    orig_parser_state, set_parser_state, get_parser_state
+                )
+                raise
+            undo_lookahead_changes(
+                la_datadic, la_loop_vars, orig_parser_state, set_parser_state
+            )
+        else:
+            # no lookahead when writing: the condition is evaluated with
+            # the dictionary, as that of an if statement
+            truthval = evaluate_while_condition(
+                cond, info, datadic, loop_vars, parse_opts, logger=logger
+            )
+        if not truthval:
+            break
+        tree_handler(while_body)
+        loopvar += 1
+
+    del loop_vars[varname]
+    if logger.isEnabledFor(logging.INFO):
+        write_info(
+            logger,
+            "Leave while loop "
+            + reconstruct_tree_str(while_head)
+            + f" ({varname} start: {start} and stop: {loopvar})",
+        )
+
+
+def _condition_variables(cond):
+    # the extvarname nodes of a condition, those in the indices of a
+    # variable before the variable itself
+    ret = []
+
+    def collect(node):
+        for child in node.children:
+            if isinstance(child, Tree):
+                collect(child)
+        if node.data == "extvarname":
+            ret.append(node)
+
+    collect(cond)
+    return tuple(ret)
+
+
+def evaluate_while_condition(cond, info, datadic, loop_vars, parse_opts, logger=None):
+    """Evaluate the condition of a while loop.
+
+    A missing variable of the condition is an error
+    (:class:`WhileConditionError`), unless it is an element of an array
+    assigned in the body of the loop (``info.body_arrays``): then the loop
+    ends, i.e. the result is False. The errors are checked first, so that
+    a misspelled name is reported also when the loop ends.
+    """
+    try:
+        variables = cond._while_variables
+    except AttributeError:
+        variables = _condition_variables(cond)
+        cond._while_variables = variables
+    ends = False
+    for node in variables:
+        varname = get_varname(node)
+        body_element = varname in info.body_arrays and get_indexquants(node) is not None
+        try:
+            get_varval(node, datadic, loop_vars, parse_opts, raise_if_missing=True)
+        except IndexVariableNotFoundError as exc:
+            # a variable of an index of the element
+            raise WhileConditionError(
+                info.missing_variable_message(exc.varname), exc.varname
+            ) from None
+        except (VariableNotFoundError, UnavailableIndexError):
+            if not body_element:
+                raise WhileConditionError(
+                    info.missing_variable_message(varname), varname
+                ) from None
+            ends = True
+    if ends:
+        if logger.isEnabledFor(logging.INFO):
+            write_info(logger, "An element of the condition is missing: loop ends")
+        return False
+    return determine_truthvalue(
+        cond, datadic, loop_vars, parse_opts, missing_as_false=False, logger=logger
+    )
 
 
 def eval_if_condition(

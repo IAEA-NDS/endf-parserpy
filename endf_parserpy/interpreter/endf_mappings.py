@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/11
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2022-2025 International Atomic Energy Agency (IAEA)
 #
@@ -43,7 +43,7 @@ def _get_ctrl_spec_values(record_line_node):
     return values
 
 
-def check_ctrl_spec(record_line_node, record_dic, datadic, rwmode):
+def check_ctrl_spec(record_line_node, record_dic, datadic, rwmode, loop_vars=None):
     exp_mat, exp_mf, exp_mt = _get_ctrl_spec_values(record_line_node)
     dic = record_dic if rwmode == "read" else datadic
     # if MAT not found in local scope, scan the outer ones
@@ -55,6 +55,17 @@ def check_ctrl_spec(record_line_node, record_dic, datadic, rwmode):
     cur_mat = dic["MAT"]
     cur_mf = dic["MF"]
     cur_mt = dic["MT"]
+    if loop_vars is not None and "__lookahead_ctrl" in loop_vars and rwmode == "read":
+        # the lookahead of a while loop ends at a record of another
+        # section, e.g. the SEND record (see perform_lookahead)
+        secdic = datadic
+        while "MAT" not in secdic and "__up" in secdic:
+            secdic = secdic["__up"]
+        for v, cur in (("MAT", cur_mat), ("MF", cur_mf), ("MT", cur_mt)):
+            if v in secdic and secdic[v] != cur:
+                raise UnexpectedControlRecordError(
+                    f"Expected {v} {secdic[v]} but encountered {cur}"
+                )
     if exp_mat != "MAT" and int(exp_mat) != cur_mat:
         raise UnexpectedControlRecordError(
             f"Expected MAT {exp_mat} but encountered {cur_mat}"
@@ -81,7 +92,7 @@ def map_text_dic(
     text_dic = {} if text_dic is None else text_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(text_line_node, text_dic, datadic, rwmode)
+    check_ctrl_spec(text_line_node, text_dic, datadic, rwmode, loop_vars)
     textfields = get_child(text_line_node, "text_fields").children
     expr_list = []
     for textfield in textfields:
@@ -105,7 +116,7 @@ def map_head_dic(
     head_dic = {} if head_dic is None else head_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(head_line_node, head_dic, datadic, rwmode)
+    check_ctrl_spec(head_line_node, head_dic, datadic, rwmode, loop_vars)
     expr_list = get_child(head_line_node, "record_fields").children
     cn = ("C1", "C2", "L1", "L2", "N1", "N2")
     return map_record_helper(
@@ -125,7 +136,7 @@ def map_cont_dic(
     cont_dic = {} if cont_dic is None else cont_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(cont_line_node, cont_dic, datadic, rwmode)
+    check_ctrl_spec(cont_line_node, cont_dic, datadic, rwmode, loop_vars)
     expr_list = get_child(cont_line_node, "record_fields").children
     cn = ("C1", "C2", "L1", "L2", "N1", "N2")
     return map_record_helper(
@@ -145,7 +156,7 @@ def map_dir_dic(
     dir_dic = {} if dir_dic is None else dir_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(dir_line_node, dir_dic, datadic, rwmode)
+    check_ctrl_spec(dir_line_node, dir_dic, datadic, rwmode, loop_vars)
     expr_list = get_child(dir_line_node, "dir_fields").children
     cn = ("L1", "L2", "N1", "N2")
     return map_record_helper(
@@ -165,7 +176,7 @@ def map_intg_dic(
     intg_dic = {} if intg_dic is None else intg_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(intg_line_node, intg_dic, datadic, rwmode)
+    check_ctrl_spec(intg_line_node, intg_dic, datadic, rwmode, loop_vars)
     expr_list = get_child(intg_line_node, "intg_fields").children
     cn = ("II", "JJ", "KIJ")
     return map_record_helper(
@@ -186,7 +197,7 @@ def map_tab2_dic(
     tab2_dic = {} if tab2_dic is None else tab2_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(tab2_line_node, tab2_dic, datadic, rwmode)
+    check_ctrl_spec(tab2_line_node, tab2_dic, datadic, rwmode, loop_vars)
     tab2_fields = get_child(tab2_line_node, "tab2_fields")
     tab2_cont_fields = get_child(tab2_fields, "record_fields")
     # we remove NR because we can infer it from the length of the NBT array
@@ -252,7 +263,7 @@ def map_tab1_dic(
     tab1_dic = {} if tab1_dic is None else tab1_dic
     datadic = {} if datadic is None else datadic
     loop_vars = {} if loop_vars is None else loop_vars
-    check_ctrl_spec(tab1_line_node, tab1_dic, datadic, rwmode)
+    check_ctrl_spec(tab1_line_node, tab1_dic, datadic, rwmode, loop_vars)
     tab1_fields = get_child(tab1_line_node, "tab1_fields")
     tab1_cont_fields = get_child(tab1_fields, "record_fields")
     tab1_def_fields = get_child(tab1_fields, "tab1_def").children
@@ -403,7 +414,7 @@ def map_list_dic(
                 f"A node of type {node_type} must not appear in a list_body"
             )
 
-    check_ctrl_spec(list_line_node, list_dic, datadic, rwmode)
+    check_ctrl_spec(list_line_node, list_dic, datadic, rwmode, loop_vars)
     expr_list = get_child(list_line_node, "record_fields").children
     cn = ("C1", "C2", "L1", "L2", "N1", "N2", "vals")
     map_record_helper(

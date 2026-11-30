@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/21
-# Last modified:   2026/10/26
+# Last modified:   2026/11/30
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -83,16 +83,24 @@ RECORD_NODES = (
     "tab2_line",
     "list_line",
 )
-LOOP_NODES = ("for_loop", "list_loop", "repeat_loop")
+LOOP_NODES = ("for_loop", "list_loop", "repeat_loop", "while_loop")
 _LOOP_HEADS = {
     "for_loop": "for_head",
     "list_loop": "list_for_head",
     "repeat_loop": "repeat_head",
+    "while_loop": "while_head",
 }
 _LOOP_BODIES = {
     "for_loop": "for_body",
     "list_loop": "list_body",
     "repeat_loop": "repeat_body",
+    "while_loop": "while_body",
+}
+# the loops whose number of iterations is not known when they start,
+# with the rule of their loop variable
+_CONDITIONAL_LOOPS = {
+    "repeat_loop": "repeat_varassign",
+    "while_loop": "while_varassign",
 }
 # nodes that are removed by the simplification of expressions in the code
 # generator if they have a single child
@@ -223,8 +231,8 @@ def _index_varname(indexquant):
 
 def _loopvar(loop):
     head = _child(loop, _LOOP_HEADS[loop.data])
-    if loop.data == "repeat_loop":
-        head = _child(head, "repeat_varassign")
+    if loop.data in _CONDITIONAL_LOOPS:
+        head = _child(head, _CONDITIONAL_LOOPS[loop.data])
     return str(_child(head, "VARNAME"))
 
 
@@ -234,8 +242,8 @@ def _loop_body(loop):
 
 def _loop_limits(loop):
     head = _child(loop, _LOOP_HEADS[loop.data])
-    if loop.data == "repeat_loop":
-        return (_child(_child(head, "repeat_varassign"), "expr"), None)
+    if loop.data in _CONDITIONAL_LOOPS:
+        return (_child(_child(head, _CONDITIONAL_LOOPS[loop.data]), "expr"), None)
     return (
         _child(_child(head, "for_start"), "expr"),
         _child(_child(head, "for_stop"), "expr"),
@@ -359,7 +367,7 @@ class _Walker:
             head = _child(_child(node, "section_head"), "extvarname")
             sub = _Scope(scope, Var(head).key)
             self.walk_children(_child(node, "section_body"), sub)
-        elif d in ("for_loop", "repeat_loop"):
+        elif d in ("for_loop", "repeat_loop", "while_loop"):
             self.loop(node, scope, self.walk_children, anchor)
         elif d == "if_clause":
             self.if_clause(node, scope)
@@ -575,7 +583,8 @@ class _Walker:
                 break
             if target is None and parent.data == "if_clause":
                 return None
-            if parent.data in ("for_loop", "list_loop") and (
+            # a while loop may have no iterations, as a for loop
+            if parent.data in ("for_loop", "list_loop", "while_loop") and (
                 _loopvar(parent) == names[pos]
             ):
                 if target is None:
@@ -678,9 +687,9 @@ class _Walker:
         loops = []
         cur = self.parent(expr)
         while cur is not None and len(loops) < var.nidx:
-            # a block does not extend beyond an if-clause, a repeat loop or
-            # the scope of a section or a named LIST record
-            if cur.data in ("if_clause", "repeat_loop") or _is_scope_node(cur):
+            # a block does not extend beyond an if-clause, a repeat or while
+            # loop or the scope of a section or a named LIST record
+            if cur.data in ("if_clause", *_CONDITIONAL_LOOPS) or _is_scope_node(cur):
                 break
             if cur.data in ("for_loop", "list_loop"):
                 loops.append(cur)
@@ -780,6 +789,7 @@ _SEQUENCE_NODES = (
     "endf_recipe",
     "for_body",
     "repeat_body",
+    "while_body",
     "section_body",
     "if_body",
     "list_body",

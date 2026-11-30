@@ -33,7 +33,8 @@ def lookahead_used_up(loop_vars):
     """Whether the record units of the current lookahead are used up.
 
     A record loop within the records of a lookahead stops iterating
-    then (see ``cycle_for_loop`` and ``cycle_repeat_loop``); the
+    then (see ``cycle_for_loop``, ``cycle_repeat_loop`` and
+    ``cycle_while_loop``); the
     statements after it are skipped by :func:`should_proceed`.
     """
     return loop_vars.get("__lookahead", 1) == 0
@@ -57,9 +58,16 @@ def perform_lookahead(
     set_parser_state,
     get_parser_state,
     logger=None,
+    body=None,
+    control_records=False,
 ):
+    # tree: an if or elif statement, or the head of a while loop, whose
+    # body is given as `body`; with control_records, a record of another
+    # section (its MAT, MF or MT number differs, e.g. the SEND record)
+    # ends the lookahead (see check_ctrl_spec), so that a while loop ends
+    # there
     if_head = get_child(tree, "if_head")
-    if_body = get_child(tree, "if_body")
+    if_body = get_child(tree, "if_body") if body is None else body
     orig_parser_state = get_parser_state()
     if logger.isEnabledFor(logging.INFO):
         write_info(
@@ -96,6 +104,8 @@ def perform_lookahead(
     datadic = new_state["datadic"]
     loop_vars = new_state["loop_vars"]
     loop_vars["__lookahead"] = lookahead
+    if control_records:
+        loop_vars["__lookahead_ctrl"] = True
 
     try:
         tree_handler(if_body)
@@ -108,6 +118,8 @@ def perform_lookahead(
         raise
 
     del loop_vars["__lookahead"]
+    if control_records:
+        del loop_vars["__lookahead_ctrl"]
     return datadic, loop_vars, orig_parser_state
 
 

@@ -50,6 +50,7 @@ from .meta_control_utils import (
 )
 from .lookahead_management import should_proceed
 from endf_parserpy.utils.lookahead_records import check_recipe_dict_lookahead_nesting
+from endf_parserpy.utils.while_loops import check_recipe_dict_while_loops
 from .endf_utils import (
     read_cont,
     write_cont,
@@ -514,6 +515,9 @@ class EndfParserPy(EndfParserBase):
         # the rule against nested lookaheads, with the same message as in
         # the C++ generator (perform_lookahead rejects them as well)
         check_recipe_dict_lookahead_nesting(self.tree_dic, recipes)
+        # the static checks of while loops, also in the C++ generator; they
+        # annotate the while_loop nodes with what is used at run time
+        check_recipe_dict_while_loops(self.tree_dic, recipes)
         self.parsing_funs = parsing_funs if parsing_funs is not None else {}
         # array_type="numpy": kinds of the variables recorded while parsing
         self._numpy_forms = None

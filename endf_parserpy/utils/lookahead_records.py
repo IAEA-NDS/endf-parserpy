@@ -12,7 +12,8 @@
 """The records of a lookahead and the rule against nested lookaheads.
 
 ``if ... [lookahead=n]`` reads the first n record units of its body ahead
-at run time, in both parsers: a HEAD, CONT, DIR, TEXT, INTG, SEND or
+at run time, in both parsers, and so does ``while [k=start] condition
+[lookahead=n]`` before each iteration: a HEAD, CONT, DIR, TEXT, INTG, SEND or
 STOP record counts 1, a LIST, TAB1 or TAB2 record counts 2 (header and
 body). These are the records of the lookahead. Record loops may be
 within them; a loop stops once the units are used up.
@@ -51,6 +52,7 @@ RECORD_UNITS = {
 RECORD_LOOPS = {
     "for_loop": "for_body",
     "repeat_loop": "repeat_body",
+    "while_loop": "while_body",
 }
 
 # the nodes whose children are statements (or contain them)
@@ -140,6 +142,16 @@ def _walk(node, outer, report):
         if name in RECORD_UNITS:
             if within and left is not None:
                 left = max(0, left - RECORD_UNITS[name])
+        elif name == "while_loop":
+            # a lookahead statement and a record loop: its records are
+            # the first n units of its body, read before each iteration
+            head = _child(child, "while_head")
+            report(head, outer.statement if within else None)
+            if within:
+                left = None
+            option = _child(head, "lookahead_option")
+            body = _child(child, RECORD_LOOPS[name])
+            _walk(body, _Lookahead(head, _literal_units(option)), report)
         elif name in RECORD_LOOPS:
             if within:
                 left = None

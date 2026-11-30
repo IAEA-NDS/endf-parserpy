@@ -17,6 +17,7 @@ from endf_parserpy.utils.lookahead_records import (
     check_lookahead_nesting,
     recipe_label,
 )
+from endf_parserpy.utils.while_loops import check_while_loops
 from .expr_utils.custom_nodes import VariableToken
 from .expr_utils.tree_walkers import (
     transform_nodes,
@@ -150,6 +151,9 @@ def generate_cpp_parse_or_write_fun(
     # generate_code_for_if_statement)
     label = None if mf is None else recipe_label(mf, mt)
     check_lookahead_nesting(parsetree, endf_recipe, label)
+    # the static checks of while loops, with the same messages as in
+    # EndfParserPy
+    check_while_loops(parsetree, endf_recipe, label)
     parsetree = transform_nodes(parsetree, simplify_expr_node)
     parsetree = transform_nodes_inplace(parsetree, node_and_kids_to_ParseNode)
     if tree_analysis is not None:

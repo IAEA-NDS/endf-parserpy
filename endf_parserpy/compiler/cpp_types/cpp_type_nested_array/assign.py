@@ -45,7 +45,10 @@ from endf_parserpy.compiler.mode_management import (
     get_unused_arrays,
     get_lookahead_presence_check,
 )
-from endf_parserpy.compiler.lookahead_management import in_lookahead
+from endf_parserpy.compiler.lookahead_management import (
+    in_lookahead,
+    counts_at_runtime,
+)
 from ..cpp_vartype_handling import has_loopvartype
 from ..cpp_varaux import init_local_var_from_global_var
 from ..cpp_dtype_aux import map_dtype
@@ -583,8 +586,11 @@ def _store_if_present(vartok, store_code, vardict):
     # Its elements are then not stored, so that they do not count as read
     # (did_read_var) and comparisons involving them in the if-condition
     # are false, as in EndfParserPy. A missing element of an array in the
-    # dictionary raises an exception, which ends the lookahead.
-    if not in_lookahead(vardict):
+    # dictionary raises an exception, which ends the lookahead. From the
+    # first record loop or if clause within the records of a lookahead on,
+    # no defaults are used (see _lookahead_defaults in
+    # code_generator_writing), and a missing array also raises.
+    if not in_lookahead(vardict) or counts_at_runtime(vardict):
         return store_code
     presence_check = get_lookahead_presence_check(vardict)
     if presence_check is None:

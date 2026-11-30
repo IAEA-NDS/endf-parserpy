@@ -30,10 +30,18 @@ that ends the lookahead once they are used up
 leaves loops of any depth. The code of a lookahead without a record
 loop or if clause within its records is the same as with counting in
 the recipe text only.
+
+When writing, EndfParserPy evaluates the condition with the whole
+dictionary. The C++ writer emulates the lookahead with the data of the
+dictionary; from its first record loop or if clause on, it has no limit
+of units (the mode registers ``register_lookahead_without_unit_limit``):
+no counter and no checks are generated, and the records are read until
+the end of the lookahead or a missing value ends it.
 """
 
 from . import cpp_primitives as cpp
 from .variable_management import find_parent_dict
+from .mode_management import lookahead_without_unit_limit
 
 
 # the C++ variable with the units left of a lookahead counted at run time
@@ -76,7 +84,7 @@ def runtime_counter_definition(vardict):
     """The definition of the counter of a lookahead counted at run time,
     with the units left at its first record loop or if clause, for the
     beginning of the code of its records; empty otherwise."""
-    if not counts_at_runtime(vardict):
+    if not counts_at_runtime(vardict) or lookahead_without_unit_limit(vardict):
         return ""
     pardic = find_parent_dict("__lookahead", vardict)
     code = cpp.comment(
@@ -97,8 +105,8 @@ def lookahead_end(vardict):
 
 def lookahead_end_check(vardict):
     """The code that ends a lookahead counted at run time if its units are
-    used up; empty otherwise."""
-    if not counts_at_runtime(vardict):
+    used up; empty otherwise (also without a limit of units)."""
+    if not counts_at_runtime(vardict) or lookahead_without_unit_limit(vardict):
         return ""
     return cpp.pureif(
         f"{RUNTIME_COUNTER} == 0",
@@ -120,6 +128,8 @@ def count_lookahead_unit(vardict):
     if pardic is None:
         return ""
     if "__lookahead_runtime" in pardic:
+        if lookahead_without_unit_limit(vardict):
+            return ""
         code = lookahead_end_check(vardict)
         code += cpp.statement(f"{RUNTIME_COUNTER}--")
         return code

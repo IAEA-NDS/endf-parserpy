@@ -81,14 +81,14 @@ def test_lookahead_without_loop_counted_in_recipe_text():
 
 def test_lookahead_with_loop_counted_at_run_time():
     # counted in the recipe text up to the loop (the CONT record), from
-    # there at run time: two units are left; the parse and the write
-    # function each check the header and the body of the LIST record and
-    # the CONT record after the loop, the code of the real reading has
-    # no checks
+    # there at run time: two units are left; the parse function checks
+    # the header and the body of the LIST record and the CONT record
+    # after the loop, the code of the real reading has no checks; the
+    # write function has no limit of units from the loop on
     code = _generated_code(RECIPE_WITH_LOOP)
-    assert code.count("int cpp_la_left = 2;") == 2
-    assert code.count("cpp_la_left--;") == 2 * 3
-    assert code.count("if (cpp_la_left == 0) {") == 2 * 3
+    assert code.count("int cpp_la_left = 2;") == 1
+    assert code.count("cpp_la_left--;") == 3
+    assert code.count("if (cpp_la_left == 0) {") == 3
 
 
 def test_lookahead_with_fewer_units_than_n():
@@ -122,7 +122,8 @@ def test_if_clause_within_lookahead_records():
     SEND
     """
     code = _generated_code(recipe)
-    # one lookahead block in the parse and one in the write function
+    # one lookahead block in the parse and one in the write function, the
+    # counter only in the parse function (no limit of units when writing)
     assert code.count("// if statement evaluation with lookahead") == 2
-    assert code.count("int cpp_la_left = 2;") == 2
-    assert code.count("cpp_la_left--;") == 2 * 2
+    assert code.count("int cpp_la_left = 2;") == 1
+    assert code.count("cpp_la_left--;") == 2

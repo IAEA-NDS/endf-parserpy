@@ -316,6 +316,28 @@ def register_lookahead_catch_clause(clause, vardict):
     basic_ops["lookahead_catch_clause"] = clause
 
 
+def register_lookahead_without_unit_limit(vardict):
+    """Register that a lookahead has no limit of record units once it is
+    counted at run time (writing: the condition is evaluated with the
+    data of the dictionary, as in EndfParserPy), see
+    lookahead_management.py."""
+    basic_ops = vardict.setdefault("__basic_ops", {})
+    basic_ops["lookahead_without_unit_limit"] = True
+
+
+def lookahead_without_unit_limit(vardict):
+    """Whether :func:`register_lookahead_without_unit_limit` was called
+    for the mode (False by default: reading)."""
+    curdict = vardict
+    while True:
+        basic_ops = curdict.get("__basic_ops", {})
+        if "lookahead_without_unit_limit" in basic_ops:
+            return basic_ops["lookahead_without_unit_limit"]
+        if "__up" not in curdict:
+            return False
+        curdict = curdict["__up"]
+
+
 def get_lookahead_catch_clause(vardict):
     """Return the registered catch clause for lookaheads or the default
     ``const std::out_of_range& e``."""

@@ -64,6 +64,7 @@ from .mode_management import (
     register_generate_expr_validation_func,
     register_lookahead_presence_check,
     register_lookahead_catch_clause,
+    register_lookahead_without_unit_limit,
     register_unused_arrays,
 )
 from .unused_arrays import find_unused_arrays
@@ -88,7 +89,7 @@ from .endf2cpp_aux_writing import (
     open_section,
     close_section,
 )
-from .lookahead_management import in_lookahead
+from .lookahead_management import in_lookahead, counts_at_runtime
 from .variable_management import expand_abbreviation
 
 
@@ -146,6 +147,20 @@ def _bind_field_value(valcode):
     return type(valcode)(name), code
 
 
+def _lookahead_defaults(defaults, vardict):
+    # The defaults of missing variables in a lookahead (see the NOTE in
+    # _get_numeric_field_wrapper), except from the first record loop or
+    # if clause within its records on, where the lookahead has no limit of
+    # record units (see lookahead_management.py): there a missing variable
+    # ends the lookahead (the error of get_value is caught by its catch
+    # clause), so that e.g. a repeat loop over an array missing from the
+    # dictionary ends, and the variables of the condition not read are
+    # false, as in EndfParserPy.
+    if counts_at_runtime(vardict):
+        return None
+    return defaults
+
+
 def _get_numeric_field_wrapper(node, idx, dtype, vardict):
     code = ""
     if not in_lookahead(vardict):
@@ -164,7 +179,7 @@ def _get_numeric_field_wrapper(node, idx, dtype, vardict):
         #       A variable whose value is a default is not marked as read,
         #       and an element of an array whose values are defaults is
         #       not stored, see _lookahead_presence_check_wrapper.
-        defaults = {int: -99999, float: -99999.9}
+        defaults = _lookahead_defaults({int: -99999, float: -99999.9}, vardict)
         valcode = get_expr_value_using_endf_dict(
             node, "cpp_index_shifter_store", dtype, vardict, defaults
         )
@@ -198,7 +213,7 @@ def _get_text_field_wrapper(node, start, length, vardict, pad=False):
             "cpp_draft_line", start, length, valcode, str(VariableToken(node)), pad
         )
     else:
-        defaults = {str: " " * 11}
+        defaults = _lookahead_defaults({str: " " * 11}, vardict)
         valcode = get_expr_value_using_endf_dict(
             node, "cpp_index_shifter_store", str, vardict, defaults
         )
@@ -270,7 +285,7 @@ def _get_custom_int_field_wrapper(node, start, length, vardict, idx=None, row=No
             valcode, code = _bind_field_value(valcode)
         code += set_custom_int_field("cpp_draft_line", start, length, valcode)
     else:
-        defaults = {int: -99999}
+        defaults = _lookahead_defaults({int: -99999}, vardict)
         valcode = get_expr_value_using_endf_dict(
             node, "cpp_index_shifter_store", int, vardict, defaults, idx=idx
         )
@@ -467,6 +482,11 @@ def generate_cpp_writefun(name, endf_recipe, mat=None, mf=None, mt=None, parser=
     # if-condition not available at this point are not marked as read,
     # see _lookahead_presence_check_wrapper, so the condition is false.
     register_lookahead_catch_clause("const std::exception& e", vardict)
+    # From its first record loop or if clause on, the lookahead reads what
+    # the condition needs from the dictionary, without a limit of record
+    # units, as EndfParserPy evaluates the condition with the whole
+    # dictionary when writing (see lookahead_management.py).
+    register_lookahead_without_unit_limit(vardict)
     register_lookahead_tellg_statement("", vardict)
     register_lookahead_seekg_statement("", vardict)
 

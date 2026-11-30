@@ -307,14 +307,13 @@ def test_for_loop_stops_iterating_in_lookahead():
 
 def test_condition_beyond_the_lookahead_records_when_writing():
     # The condition of a lookahead may only use variables read within its
-    # n units. MF11/MT2 (lookahead=1) uses W[2], read by the second
-    # record. When writing, EndfParserPy evaluates the condition with the
-    # dictionary, so it is true for this dictionary and the if branch is
-    # written; the C++ writer emulates the lookahead, which reads one
-    # record, as when reading: the condition is false, and the else
-    # branch needs V, which the dictionary lacks.
+    # n units: MF11/MT2 (lookahead=1) uses W[2], read by the second
+    # record, so that it is false when reading. When writing, both
+    # parsers evaluate the condition with the whole dictionary
+    # (EndfParserCpp reads ahead without a limit of units from the loop
+    # on), so it is true for this dictionary and both write the if branch.
     endf_dict = {MF: {2: {"MAT": MAT, "MF": MF, "MT": 2, "N": 2, "W": {1: 3, 2: 7}}}}
-    lines = _lines(_make_parser(EndfParserPy).write(endf_dict))
-    assert len([line for line in lines if line[70:75] == f"{MF:2d}  2"]) == 3
-    with pytest.raises(KeyError, match="V"):
-        _make_parser(EndfParserCpp).write(endf_dict)
+    lines_py = _lines(_make_parser(EndfParserPy).write(endf_dict))
+    lines_cpp = _lines(_make_parser(EndfParserCpp).write(endf_dict))
+    assert lines_py == lines_cpp
+    assert len([line for line in lines_py if line[70:75] == f"{MF:2d}  2"]) == 3

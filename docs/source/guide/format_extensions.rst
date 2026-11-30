@@ -272,12 +272,15 @@ but not ``W[2]``:
 
 The condition of a lookahead may only use variables read within its
 ``n`` units. A variable not read makes a comparison false when
-reading. When writing, :class:`~endf_parserpy.EndfParserPy` evaluates
-the condition with the variables of the dictionary, whereas
-:class:`~endf_parserpy.EndfParserCpp` reads the first ``n`` units ahead
-from the dictionary, as when reading. A condition with a variable
-beyond the ``n`` units, e.g. ``W[2]`` above, may therefore be true for
-one and false for the other, and false when the file is read again.
+reading. When writing, both parsers evaluate the condition with the
+variables of the dictionary, and a variable missing from it makes a
+comparison false: :class:`~endf_parserpy.EndfParserPy` evaluates it
+directly, :class:`~endf_parserpy.EndfParserCpp` reads the records of
+the branch ahead from the dictionary, without a limit of units from the
+first record loop or if clause within them on (before it, no further
+than the ``n`` units). A condition with a variable beyond the ``n``
+units, e.g. ``W[2]`` above, may therefore be true when the dictionary
+is written and false when the file is read again.
 
 Lookaheads cannot be nested: a lookahead statement must not come
 within the records of another lookahead, that is, before its ``n``

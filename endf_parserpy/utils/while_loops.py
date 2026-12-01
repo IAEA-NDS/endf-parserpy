@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -39,7 +39,9 @@ to the lookahead of a while loop as to that of an if statement.
 The checks annotate each ``while_loop`` node with a :class:`WhileLoop`
 object (attribute ``_while_loop``), which the parsers use at run time:
 the arrays assigned in the body and the description of the statement
-for the messages.
+for the messages, and for the C++ generator the arrays of the body of
+which the loop only ever uses the element of the current iteration
+(:func:`current_index_arrays`).
 """
 
 from endf_parserpy.recipe_parser.tree import Tree
@@ -89,6 +91,12 @@ class WhileLoop:
         The statement as quoted in messages, with its line.
     label : str or None
         The section of the recipe, e.g. ``MF=3/MT=1``.
+    current_index_arrays : frozenset of tuple
+        The arrays assigned in the body, as (name, number of indices),
+        of which the loop only ever uses the element of the current
+        iteration (see :func:`current_index_arrays`). The lookahead of
+        the C++ code works on an empty local array for them instead of a
+        copy of the elements read so far.
     """
 
     def __init__(self, loopvar, body_arrays, statement, label):
@@ -96,6 +104,7 @@ class WhileLoop:
         self.body_arrays = body_arrays
         self.statement = statement
         self.label = label
+        self.current_index_arrays = frozenset()
 
     def missing_variable_message(self, varname):
         """The message of the error for a missing variable of the
@@ -362,7 +371,170 @@ def check_while_loops(tree, recipe=None, label=None):
     checker = _Checker(recipe, label)
     checker.found = []
     checker.walk(tree, {"MAT", "MF", "MT"})
+    _annotate_current_index_arrays(tree)
     return checker.found
+
+
+def _key(extvarname):
+    return (_varname(extvarname), len(_indexquants(extvarname)))
+
+
+def _assigned_keys(node, keys):
+    # the arrays assigned in the records of node (see _assigned_arrays),
+    # as (name, number of indices)
+    if not isinstance(node, Tree):
+        return
+    if node.data == "section":
+        return
+    if node.data in _RECORDS:
+        arrays = set()
+        _assigned_arrays(node, arrays)
+        for ext in _extvarnames(node, []):
+            if _varname(ext) in arrays and _indexquants(ext):
+                keys.add(_key(ext))
+        return
+    for child in node.children:
+        _assigned_keys(child, keys)
+
+
+def _bare_name(expr):
+    # the name if an index expression is a name, otherwise None
+    tokens = list(_tokens(expr))
+    if len(tokens) == 1 and tokens[0].type == "VARNAME":
+        return str(tokens[0])
+    return None
+
+
+class _ScopeWalk:
+    """The nodes of a scope (the recipe or a section) in the order of the
+    recipe, with the while loops of the scope (not those of the sections
+    within it), the span of their nodes and the loops around them."""
+
+    def __init__(self, scope):
+        self.nodes = []
+        self.whiles = []
+        self.visit(scope, [], False)
+
+    def visit(self, node, loops, nested):
+        start = len(self.nodes)
+        self.nodes.append(node)
+        entry = None
+        if node.data == "while_loop" and not nested:
+            entry = [node, start, None, list(loops)]
+            self.whiles.append(entry)
+        inner = loops
+        if node.data in _LOOPS:
+            inner = loops + [node]
+        for child in node.children:
+            if isinstance(child, Tree):
+                self.visit(child, inner, nested or child.data == "section")
+        if entry is not None:
+            entry[2] = len(self.nodes)
+
+
+def _scopes(node, out):
+    # the recipe and its sections
+    if isinstance(node, Tree):
+        if node.data == "section":
+            out.append(node)
+        for child in node.children:
+            _scopes(child, out)
+    return out
+
+
+def _uses_only_current_element(key, k, walk, start, end, loopvars, abbrevs):
+    # whether the array key occurs within the loop (condition and body)
+    # only with the indices loopvars (in some order) followed by k, and
+    # outside of it only after it, if no loop of the scope encloses it
+    pos = len(loopvars)
+    if None in loopvars or len(set(loopvars)) != pos or key[1] <= pos:
+        return False
+    prefix = None
+    for i, node in enumerate(walk.nodes):
+        if node.data != "extvarname" or _key(node) != key:
+            continue
+        if i < start:
+            return False
+        if i >= end:
+            if loopvars:
+                return False
+            continue
+        indexquants = _indexquants(node)
+        names = [_bare_name(iq) for iq in indexquants[:pos]]
+        if _bare_name(indexquants[pos]) != k:
+            return False
+        if prefix is None:
+            prefix = names
+        if names != prefix or set(names) != set(loopvars):
+            return False
+    # an abbreviation outside of the loop may be expanded within it
+    return not any(_key(ext) == key for ext in abbrevs)
+
+
+def current_index_arrays(tree):
+    """Find the arrays whose elements of earlier iterations a while loop
+    never uses.
+
+    For each while loop with loop variable ``k``, an array ``X`` assigned
+    in its body qualifies if
+
+    - every occurrence of ``X`` (with the same number of indices) in the
+      condition and the body of the loop has ``k`` itself as an index,
+      preceded by the variables of the loops of the scope around the
+      while loop, in the same order in all occurrences, e.g. ``X[k,i]``,
+      ``X[j,k]`` within ``for j``, but not ``X[k-1]``, ``X[1]`` or
+      ``X[N,k]``;
+    - ``X`` does not occur elsewhere in the scope (the recipe or the
+      section) before the loop, nor after it if a loop of the scope
+      encloses it, nor in an abbreviation outside of the loop.
+
+    Within an execution of the loop, an iteration then never finds an
+    element of an earlier one, and each execution of the loop has its
+    own leading indices, so that the element of the current iteration
+    does not exist before its lookahead. A lookahead that starts from an
+    empty array therefore reads and checks the same values as one that
+    starts from a copy of the array.
+
+    Returns a dictionary of the ``while_loop`` nodes (by id) to the
+    frozensets of (name, number of indices) of their arrays.
+    """
+    abbrevs_by_node = {}
+    for node in _iter_nodes(tree):
+        if node.data == "abbreviation":
+            abbrevs_by_node[id(node)] = _extvarnames(node, [])
+    ret = {}
+    for scope in _scopes(tree, [tree]):
+        walk = _ScopeWalk(scope)
+        for loop, start, end, loops in walk.whiles:
+            head = _child(loop, "while_head")
+            k = _Checker.loopvar(loop, head)
+            loopvars = [
+                _Checker.loopvar(lp, _child(lp, _LOOPS[lp.data][0])) for lp in loops
+            ]
+            inside = {id(n) for n in walk.nodes[start:end]}
+            abbrevs = [
+                ext
+                for node_id, exts in abbrevs_by_node.items()
+                if node_id not in inside
+                for ext in exts
+            ]
+            keys = set()
+            _assigned_keys(_child(loop, "while_body"), keys)
+            ret[id(loop)] = frozenset(
+                key
+                for key in keys
+                if _uses_only_current_element(
+                    key, k, walk, start, end, loopvars, abbrevs
+                )
+            )
+    return ret
+
+
+def _annotate_current_index_arrays(tree):
+    found = current_index_arrays(tree)
+    for node in _iter_nodes(tree):
+        if node.data == "while_loop" and hasattr(node, "_while_loop"):
+            node._while_loop.current_index_arrays = found[id(node)]
 
 
 def attach_while_loops(tree, while_loops):

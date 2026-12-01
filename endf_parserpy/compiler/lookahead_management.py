@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/12
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2024 International Atomic Energy Agency (IAEA)
 #
@@ -43,6 +43,17 @@ dictionary; from its first record loop or if clause on, it has no limit
 of units (the mode registers ``register_lookahead_without_unit_limit``):
 no counter and no checks are generated, and the records are read until
 the end of the lookahead or a missing value ends it.
+
+The lookahead of an if statement works on local copies of all variables
+of its scope, which undo its changes when it ends. The lookahead of a
+while loop is performed before each iteration, and a copy of the arrays
+filled by the iterations before would make a run of m records cost
+O(m**2). It therefore keeps a record of what its code changes
+(:func:`begin_while_lookahead`): the variables assigned within it
+(:func:`record_while_lookahead_assignment`) and the preparations of
+elements of nested arrays that the code generation places before the
+loop (:func:`record_while_lookahead_preparation`). Only the variables it
+assigns get a local variable, see ``generate_code_for_while_loop``.
 """
 
 from . import cpp_primitives as cpp
@@ -168,3 +179,68 @@ def should_proceed(vardict):
     return (
         pardic is None or "__lookahead_runtime" in pardic or pardic["__lookahead"] > 0
     )
+
+
+class _WhileLookahead:
+    """What the code of the lookahead of a while loop changes."""
+
+    def __init__(self, node):
+        # the while_loop node
+        self.node = node
+        # the variables assigned (tokens, as the keys of the scope)
+        self.assigned = set()
+        # the preparations of the elements of the leading levels of a
+        # nested array placed before the loop, per variable and level
+        self.preparations = {}
+
+
+def begin_while_lookahead(node, vardict):
+    """Keep a record of the variables that the code generated with
+    vardict (the scope of the lookahead of the while loop node, and the
+    scopes within it) assigns."""
+    vardict["__while_lookahead"] = _WhileLookahead(node)
+
+
+def _while_lookahead(vardict):
+    pardic = find_parent_dict("__while_lookahead", vardict)
+    return None if pardic is None else pardic["__while_lookahead"]
+
+
+def while_lookahead_assigns(vartok, vardict):
+    """Whether the code of the lookahead of a while loop assigns the
+    variable (see :func:`begin_while_lookahead`)."""
+    return vartok in _while_lookahead(vardict).assigned
+
+
+def record_while_lookahead_assignment(vartok, vardict):
+    """Note an assignment of a variable within the lookahead of a while
+    loop, if any."""
+    state = _while_lookahead(vardict)
+    if state is not None:
+        state.assigned.add(vartok)
+
+
+def record_while_lookahead_preparation(vartok, level, code, destnode, vardict):
+    """Note the preparation (code) of the element of the leading level
+    `level` of a nested array if it is placed at destnode outside the
+    body of the while loop whose lookahead is generated. Such code is
+    executed before the loop, outside the lookahead, whose code needs it
+    on its own variable (see while_lookahead_preparations)."""
+    state = _while_lookahead(vardict)
+    if state is None:
+        return
+    node = state.node
+    while node is not None and node is not destnode:
+        node = node.parent
+    if node is None:
+        # within the body
+        return
+    state.preparations.setdefault(vartok, {})[level] = code
+
+
+def while_lookahead_preparations(vartok, vardict):
+    """The preparations of the leading levels of a nested array placed
+    before the while loop (see record_while_lookahead_preparation), in
+    the order of the levels."""
+    levels = _while_lookahead(vardict).preparations.get(vartok, {})
+    return "".join(levels[i] for i in sorted(levels))

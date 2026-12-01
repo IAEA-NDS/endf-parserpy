@@ -3,13 +3,14 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/22
-# Last modified:   2026/11/05
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2024 International Atomic Energy Agency (IAEA)
 #
 ############################################################
 
 from ..variable_management import should_track_read
+from ..lookahead_management import record_while_lookahead_assignment
 from ..mode_management import get_layout_recorder, get_list_bulk_recorder
 from ..unused_arrays import UnstoredAssignment
 from .. import cpp_primitives as cpp
@@ -47,6 +48,9 @@ def define_var(vartok, vardict, save_state=False):
 
 def assign_exprstr_to_var(vartok, exprstr, dtype, vardict, node=None):
     indices = [get_idxstr(vartok, i, vardict) for i in range(len(vartok.indices))]
+    # the lookahead of a while loop has local variables only for the
+    # variables it assigns (see generate_code_for_while_loop)
+    record_while_lookahead_assignment(vartok, vardict)
     code = cpp.comment(f"assign expression to variable {vartok}")
     for m in get_vartype_modules():
         new_code = m.assign.assign_exprstr_to_var(

@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -304,4 +304,4 @@ def test_shipped_flavors_have_no_while_loop():
     # the recipes of MF12 of the test flavor
     recipes = get_recipe_dict("test")
     tree_dic = get_recipe_parsetree_dic(recipes)
-    assert check_recipe_dict_while_loops(tree_dic, recipes) == 8
+    assert check_recipe_dict_while_loops(tree_dic, recipes) == 12

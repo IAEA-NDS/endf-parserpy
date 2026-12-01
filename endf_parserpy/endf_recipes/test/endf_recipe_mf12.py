@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -119,6 +119,72 @@ ENDF_RECIPE_MF12_MT7 = """
 while [k=1] N[k] > 0 and Y[k,2] > 0 [lookahead=3]:
     [MAT,MF,MT/ 0.0, 0.0, N[k], 0, 0, 0] CONT
     for i=1 to N[k]:
+        [MAT,MF,MT/ 0.0, 0.0, Y[k,i], 0, 0, 0] CONT
+    endfor
+endwhile
+SEND
+"""
+
+
+# The recipes below check that what a lookahead assigns does not survive
+# it, also if it ends part-way through the body (at a record of another
+# section or when its record units are used up, as in MT7).
+
+# a body of two records with a condition on both and one record after
+# the loop: the last lookahead reads that record as the first of the
+# body and ends at the SEND record
+ENDF_RECIPE_MF12_MT8 = """
+[MAT,MF,MT/ 0.0, 0.0, 0, 0, 0, 0] HEAD
+while [k=1] A[k] > 0 and B[k] > 0 [lookahead=2]:
+    [MAT,MF,MT/ 0.0, 0.0, A[k], 0, 0, 0] CONT
+    [MAT,MF,MT/ 0.0, 0.0, B[k], 0, 0, 0] CONT
+endwhile
+[MAT,MF,MT/ 0.0, 0.0, Z, 0, 0, 0] CONT
+SEND
+"""
+
+
+# a LIST body with the values of a list of lists (FA, copied by the
+# strided form) and of a regular block (M); the last lookahead reads the
+# two records after the loop as the header and the first line of the
+# body and ends at the SEND record within FA or M
+ENDF_RECIPE_MF12_MT9 = """
+[MAT,MF,MT/ 0.0, 0.0, NL, NZ, 0, 0] HEAD
+while [k=1] IGB[k] > 0 [lookahead=3]:
+    [MAT,MF,MT/ 0.0, 0.0, NG[k], IGB[k], NL*NZ*(NG[k]+1), 0/
+        {{FA[k,iz,il]}{il=1 to NL}}{iz=1 to NZ}
+        {{{M[k,ig,iz,il]}{il=1 to NL}}{iz=1 to NZ}}{ig=1 to NG[k]} ] LIST
+endwhile
+[MAT,MF,MT/ 0.0, 0.0, KA, KB, KC, KD] CONT
+[MAT,MF,MT/ C1, C2, C3, C4, C5, C6] CONT
+SEND
+"""
+
+
+# a while loop in a for loop whose arrays are prepared for the index of
+# the for loop before the while loop (Z does not occur in the condition);
+# the lookahead of the last iteration of the for loop ends at the SEND
+# record after the first record of the body
+ENDF_RECIPE_MF12_MT10 = """
+[MAT,MF,MT/ 0.0, 0.0, 0, 0, N, 0] HEAD
+for j=1 to N:
+    while [k=1] L[j,k] > 0 [lookahead=2]:
+        [MAT,MF,MT/ 0.0, 0.0, L[j,k], 0, 0, 0] CONT
+        [MAT,MF,MT/ 0.0, 0.0, Z[j,k], 0, 0, 0] CONT
+    endwhile
+    [MAT,MF,MT/ 0.0, 0.0, -1, 0, 0, 0] CONT
+endfor
+SEND
+"""
+
+
+# the body uses an element of the previous iteration (L[k-1]), which
+# the lookahead needs; L[1] is read before the loop
+ENDF_RECIPE_MF12_MT11 = """
+[MAT,MF,MT/ 0.0, 0.0, L[1], 0, 0, 0] HEAD
+while [k=2] L[k] > 0 and Y[k,1] > 0 [lookahead=2]:
+    [MAT,MF,MT/ 0.0, 0.0, L[k], 0, 0, 0] CONT
+    for i=1 to L[k-1]:
         [MAT,MF,MT/ 0.0, 0.0, Y[k,i], 0, 0, 0] CONT
     endfor
 endwhile

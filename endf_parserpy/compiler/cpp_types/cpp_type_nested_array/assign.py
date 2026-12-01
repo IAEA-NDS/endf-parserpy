@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/22
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -49,6 +49,7 @@ from endf_parserpy.compiler.mode_management import (
 from endf_parserpy.compiler.lookahead_management import (
     in_lookahead,
     counts_at_runtime,
+    record_while_lookahead_preparation,
 )
 from ..cpp_vartype_handling import has_loopvartype
 from ..cpp_varaux import init_local_var_from_global_var
@@ -703,6 +704,12 @@ class Assign:
                 if destnode is not node:
                     destnode.check_my_identity()
                     destnode.append_precode(new_code)
+                    if prepare_code != "":
+                        # needed by the lookahead of a while loop if
+                        # placed before the loop
+                        record_while_lookahead_preparation(
+                            vartok, i, prepare_code, destnode, vardict
+                        )
                     if layout_recorder is not None:
                         layout_recorder.record_pointer_preparation(
                             vartok, i, destnode, node

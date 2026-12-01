@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -56,6 +56,9 @@ from .lookahead_management import (
     lookahead_end_check,
     in_lookahead,
     should_proceed,
+    begin_while_lookahead,
+    while_lookahead_assigns,
+    while_lookahead_preparations,
 )
 from .variable_management import (
     register_abbreviation,
@@ -1226,15 +1229,66 @@ def _while_condition_code(if_head, info, vardict):
     return code
 
 
+def _while_lookahead_vardefs(la_vardict, vardict, info):
+    """The local variables of the lookahead of a while loop.
+
+    The lookahead of an if statement copies all variables of its scope
+    (generate_vardefs with save_state=True), which undoes its changes.
+    The lookahead of a while loop is performed before each iteration, so
+    copies of the arrays filled by the iterations before would cost
+    O(m**2) for a run of m records. Its local variables are therefore
+    limited to what its code changes, as recorded during its generation
+    (see begin_while_lookahead):
+
+    - a variable that the lookahead does not assign gets no local
+      variable. All changes of a variable are made by the code of its
+      assignments (cpp_varops_assign.assign_exprstr_to_var: the value,
+      the read flag, the type, and for nested arrays the preparation,
+      reservation and block creation of elements and the bulk form of
+      LIST bodies, which stores the elements recorded there), so the
+      lookahead code only reads such a variable. Abbreviations are
+      expanded into the expressions and have no variable of their own.
+      Code that the generation of the lookahead places before the loop
+      (precode) is discarded, see generate_code_for_while_loop;
+    - an assigned scalar gets a copy, as in an if statement;
+    - an array assigned in the body whose loop never uses an element of
+      an earlier iteration (WhileLoop.current_index_arrays) gets an
+      empty local array: the lookahead reads and checks the same values
+      as with a copy, as the element of the current iteration does not
+      exist before it;
+    - any other assigned array gets a copy, as in an if statement (e.g.
+      the body uses X[k-1]).
+
+    The pointers to the elements of the leading levels of an assigned
+    nested array whose preparation is placed before the loop are set on
+    the local array.
+    """
+    code = cpp.comment("variable declarations")
+    for vartok in tuple(la_vardict.keys()):
+        if vartok.startswith("__"):
+            continue
+        if vartok in vardict and not while_lookahead_assigns(vartok, la_vardict):
+            continue
+        empty = (
+            len(vartok.indices) > 0
+            and not has_loopvartype(vartok, la_vardict)
+            and (str(vartok), len(vartok.indices)) in info.current_index_arrays
+        )
+        code += cpp_varops_assign.define_var(vartok, la_vardict, save_state=not empty)
+        code += while_lookahead_preparations(vartok, la_vardict)
+    return code
+
+
 def generate_code_for_while_loop(node, vardict):
     """The code of ``while [k=start] condition [lookahead=n]``.
 
     A C++ for loop over the loop variable without a stop condition. Each
     iteration begins with the lookahead of the body, generated as that of
     an if statement (generate_code_for_if_statement): the position in the
-    input is stored and restored, the variables are local copies, the
-    records of the body are read within a try block, and the condition is
-    evaluated with the read flags; the loop ends if it is false. A record
+    input is stored and restored, the variables that the lookahead assigns
+    are local variables (see _while_lookahead_vardefs), the records of the
+    body are read within a try block, and the condition is evaluated with
+    the read flags; the loop ends if it is false. A record
     of another section ends the lookahead when reading. When writing, the
     lookahead has no limit of record units (the condition is evaluated
     with the dictionary, as in EndfParserPy), and a missing element ends
@@ -1272,11 +1326,13 @@ def generate_code_for_while_loop(node, vardict):
     )
     code += cpp.indent_code(init_readflag(loopvar, val=True))
 
-    # the lookahead of the body, with a copy of the scope; the code placed
-    # on the nodes of the tree in its generation (see ParseNode) is
-    # restored afterwards, as it is placed again by the generation of the
-    # body below, outside of the lookahead
+    # the lookahead of the body, with a copy of the scope that records
+    # what its code assigns; the code placed on the nodes of the tree in
+    # its generation (see ParseNode) is restored afterwards, as it is
+    # placed again by the generation of the body below, outside of the
+    # lookahead
     la_vardict = vardict.copy()
+    begin_while_lookahead(node, la_vardict)
     la_expr = get_child(lookahead_option, "expr")
     la_steps = int(transform_nodes(la_expr.children[0], node2str))
     init_lookahead_counter(la_steps, la_vardict)
@@ -1295,7 +1351,7 @@ def generate_code_for_while_loop(node, vardict):
     la_body_code = generate_code_from_parsetree(while_body, la_vardict)
     la_body_code = runtime_counter_definition(la_vardict) + la_body_code
     condition_code = _while_condition_code(if_head, info, la_vardict)
-    vardef_code = generate_vardefs(la_vardict, save_state=True)
+    vardef_code = _while_lookahead_vardefs(la_vardict, vardict, info)
     for n, precode, setup, bounds, variable, readflag in saved:
         n.precode = precode
         n.loop_setup = setup

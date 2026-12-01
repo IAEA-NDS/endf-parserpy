@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/11/30
+# Last modified:   2026/12/01
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -19,10 +19,12 @@ an array assigned in the body is missing (e.g. at the SEND record, or
 in the dictionary); any other missing variable of the condition is an
 error.
 
-The recipes are MF12/MT1 to MF12/MT7 of the test flavor
+The recipes are MF12/MT1 to MF12/MT11 of the test flavor
 (endf_recipes/test/endf_recipe_mf12.py). Each case is read and written
 by both parsers, which must give the same result, with the array types
-dict, list and numpy.
+dict, list and numpy. The cases of MT8 to MT11 and the last case of MT7
+have lookaheads that end part-way through the body; what they assigned
+must not survive them.
 """
 
 import faulthandler
@@ -154,6 +156,41 @@ def _mt2(num_prod, groups):
     return 2, records, section
 
 
+# MF12/MT9: a run of LIST records k with FA[k,iz,il] and M[k,ig,iz,il],
+# NG[k] groups each, then two records that the last lookahead reads as
+# the header and the first line of a body of KC values (KC > 6): it ends
+# at the SEND record within FA (NL*NZ > 6) or within M
+def _mt9(nl, nz, groups, ka):
+    def fa(k, iz, il):
+        return 100.0 * k + 10 * iz + il
+
+    def m(k, ig, iz, il):
+        return 1000.0 * k + 100 * ig + 10 * iz + il
+
+    records = [_head(nl, nz)]
+    section = {"NL": nl, "NZ": nz}
+    zs, ls = range(1, nz + 1), range(1, nl + 1)
+    for k, ng in enumerate(groups, start=1):
+        gs = range(1, ng + 1)
+        values = [fa(k, iz, il) for iz in zs for il in ls]
+        values += [m(k, ig, iz, il) for ig in gs for iz in zs for il in ls]
+        records.append(("LIST", 0.0, 0.0, ng, k, 0, values))
+        section.setdefault("NG", {})[k] = ng
+        section.setdefault("IGB", {})[k] = k
+        section.setdefault("FA", {})[k] = {
+            iz: {il: fa(k, iz, il) for il in ls} for iz in zs
+        }
+        section.setdefault("M", {})[k] = {
+            ig: {iz: {il: m(k, ig, iz, il) for il in ls} for iz in zs} for ig in gs
+        }
+    kc = nl * nz * (ka + 1)
+    records.append((0.0, 0.0, ka, 0, kc, 0))
+    records.append((1.5, 2.5, 3, 4, 5, 6))
+    section.update({"KA": ka, "KB": 0, "KC": kc, "KD": 0})
+    section.update({"C1": 1.5, "C2": 2.5, "C3": 3, "C4": 4, "C5": 5, "C6": 6})
+    return 9, records, section
+
+
 # recipe MT, records, the expected section (without MAT, MF and MT)
 CASES = {
     # CONT records until the SEND record
@@ -252,6 +289,66 @@ CASES = {
         [_head(), _cont(2), _cont(1), _cont(5)],
         {"N": {1: 2}, "Y": {1: {1: 1, 2: 5}}},
     ),
+    # the lookaheads end part-way through the for loop (the units are
+    # used up) and the loop continues
+    "loop_within_lookahead_records_partial": (
+        7,
+        [_head(), _cont(4), _cont(1), _cont(2), _cont(3), _cont(4)]
+        + [_cont(3), _cont(5), _cont(6), _cont(7), _cont(2), _cont(8), _cont(9)],
+        {
+            "N": {1: 4, 2: 3, 3: 2},
+            "Y": {1: _array([1, 2, 3, 4]), 2: _array([5, 6, 7]), 3: {1: 8, 2: 9}},
+        },
+    ),
+    # the last lookahead reads the record after the loop as the first of
+    # the body and ends at the SEND record
+    "lookahead_ends_after_first_record": (
+        8,
+        [_head(), _cont(1), _cont(2), _cont(3), _cont(4), _cont(5)],
+        {"A": {1: 1, 2: 3}, "B": {1: 2, 2: 4}, "Z": 5},
+    ),
+    "lookahead_ends_after_first_record_zero_iterations": (
+        8,
+        [_head(), _cont(5)],
+        {"Z": 5},
+    ),
+    # the last lookahead ends within the block M or the list FA
+    "lookahead_ends_within_block": _mt9(2, 1, [1, 2], 3),
+    # (NG = 0 in the header that the lookahead reads, so that the body
+    # ends with the SEND record, which EndfParserPy reads as values: it
+    # compares the MAT, MF and MT numbers only of the first line of a
+    # record)
+    "lookahead_ends_within_list": _mt9(4, 2, [1], 0),
+    "lookahead_ends_within_block_zero_iterations": _mt9(2, 1, [], 3),
+    # a while loop in a for loop, Z prepared for j before the while loop;
+    # the last lookahead ends at the SEND record after the first record
+    "prepared_before_loop": (
+        10,
+        [_head(0, 0, 2), _cont(1), _cont(5), _cont(2), _cont(6), _cont(-1)]
+        + [_cont(3), _cont(7), _cont(-1)],
+        {"N": 2, "L": {1: {1: 1, 2: 2}, 2: {1: 3}}, "Z": {1: {1: 5, 2: 6}, 2: {1: 7}}},
+    ),
+    "prepared_before_loop_zero_iterations": (
+        10,
+        [_head(0, 0, 2), _cont(-1), _cont(3), _cont(7), _cont(-1)],
+        {"N": 2, "L": {1: {}, 2: {1: 3}}, "Z": {1: {}, 2: {1: 7}}},
+    ),
+    # the body uses L[k-1]; the lookaheads end part-way through the for
+    # loop, and the last one at the SEND record
+    "element_of_previous_iteration": (
+        11,
+        [
+            _head(2),
+            _cont(3),
+            _cont(5),
+            _cont(6),
+            _cont(1),
+            _cont(7),
+            _cont(8),
+            _cont(9),
+        ],
+        {"L": {1: 2, 2: 3, 3: 1}, "Y": {2: {1: 5, 2: 6}, 3: {1: 7, 2: 8, 3: 9}}},
+    ),
 }
 
 
@@ -283,6 +380,7 @@ def test_write(ParserCls, case):
 _PY_LIST_FIRST_ACCESS = {
     "loop_within_lookahead_records",
     "loop_within_lookahead_records_one_iteration",
+    "loop_within_lookahead_records_partial",
 }
 ROUND_TRIPS = [
     (ParserCls, arrays, case)

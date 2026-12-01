@@ -397,6 +397,16 @@ need an if statement with lookahead around it; the lookahead of the
 statement, which the rule above rejects, and the condition would have
 to be written twice, once for the next value of the loop variable.
 
+In :class:`~endf_parserpy.EndfParserCpp`, the lookahead of an iteration
+takes the same time whatever the number of iterations before it, as it
+starts from empty arrays for the arrays of the body. This needs that the
+loop uses each such array only with the loop variable as an index, e.g.
+``X[k]`` or ``X[k,i]`` (``X[j,k]`` in a ``for`` loop over ``j``), and
+that the array occurs neither before the loop nor after it within a
+loop around it. Otherwise, e.g. if the
+body uses ``X[k-1]``, the lookahead works on a copy of the array, and
+the time of a run grows with the square of its length.
+
 When writing with ``check_arrays=True``,
 :class:`~endf_parserpy.EndfParserPy` reports elements of the arrays of
 the body after the end of the loop as not accessed, e.g. ``PA[3]`` if

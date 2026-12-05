@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/02
-# Last modified:   2026/11/02
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -150,8 +150,8 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "endfor\n",
             [("X", 1, "store")],
         ),
-        # in a lookahead, the value is retrieved with a default value, so
-        # the registration remains (it is omitted after the lookahead)
+        # the condition of a lookahead is evaluated with the dictionary,
+        # without a lookahead: omitted after the retrieval in the branch
         (
             "for i=1 to N:\n"
             "    for j=1 to M:\n"
@@ -160,7 +160,7 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "        endif\n"
             "    endfor\n"
             "endfor\n",
-            [("X", 1, "store"), ("Y", 1, "store")],
+            [],
         ),
         # a loop containing a lookahead gets no registrar
         (

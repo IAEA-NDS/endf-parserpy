@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/15
-# Last modified:   2026/11/21
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -28,13 +28,22 @@ from .lookahead_management import in_lookahead
 from . import endf2cpp_aux as aux
 from .endf2cpp_aux_writing import write_section_verbatim
 from .cpp_types import cpp_varaux
-from .cpp_types.cpp_varops_query import get_idxstr
+from .cpp_types.cpp_varops_query import (
+    get_idxstr,
+    expr2str_shiftidx,
+    condition_variable_key,
+    condition_variables,
+)
+from .cpp_types.cpp_type_information import get_query_modules
+from .cpp_types.cpp_vartype_handling import has_loopvartype
+from .expr_utils.exceptions import VariableMissingError
 from .cpp_types.cpp_dtype_aux import map_dtype
 from .cpp_types.cpp_varaux import get_cpp_varname
 from . import cpp_primitives as cpp
 from .variable_management import (
     expand_abbreviation,
     get_var_types,
+    find_parent_dict,
 )
 
 
@@ -295,26 +304,126 @@ def get_node_value_using_endf_dict(
         retobj += f"[py::cast({idx})]"
     if dtype is None:
         return retobj
+    return _cast_pyobj(retobj, dtype, varname)
+
+
+def _cast_pyobj(retobj, dtype, varname):
+    # the C++ value of type dtype of the Python object retobj (code) of
+    # the variable varname
+    dtypestr = map_dtype(dtype)
+    if dtype == "intvec":
+        # tables of TAB1/TAB2 records, fast path for numpy arrays; the
+        # error of an element that is not an integer names the variable
+        valcode = f'cpp_cast_int_vector({retobj}, "{varname}")'
+    elif dtype == "floatvec":
+        # tables of TAB1/TAB2 records, fast path for numpy arrays
+        valcode = f"cpp_cast_vector<{dtypestr}>({retobj})"
+    elif dtype == int:
+        # a float with an integral value is accepted as in EndfParserPy,
+        # another value raises an error naming the variable
+        valcode = f'cpp_cast_int({retobj}, "{varname}")'
+    elif dtype == str:
+        # text: each character becomes the byte with the same code
+        valcode = f'cpp_text_from_pyobj({retobj}, "{varname}")'
     else:
-        dtypestr = map_dtype(dtype)
-        if dtype == "intvec":
-            # tables of TAB1/TAB2 records, fast path for numpy arrays; the
-            # error of an element that is not an integer names the variable
-            valcode = f'cpp_cast_int_vector({retobj}, "{varname}")'
-        elif dtype == "floatvec":
-            # tables of TAB1/TAB2 records, fast path for numpy arrays
-            valcode = f"cpp_cast_vector<{dtypestr}>({retobj})"
-        elif dtype == int:
-            # a float with an integral value is accepted as in EndfParserPy,
-            # another value raises an error naming the variable
-            valcode = f'cpp_cast_int({retobj}, "{varname}")'
-        elif dtype == str:
-            # text: each character becomes the byte with the same code
-            valcode = f'cpp_text_from_pyobj({retobj}, "{varname}")'
+        valcode = f"py::cast<{dtypestr}>({retobj})"
+    # values of float fields enter arithmetic as doubles, see `cpp_operand`
+    return CppFloatValue(valcode) if dtype == float else valcode
+
+
+def _index_code(node, vardict, values):
+    # an index of a variable of a condition, with the values of the
+    # variables in it taken from the dictionary (see
+    # condition_values_from_dictionary)
+    if isinstance(node, VariableToken):
+        key = condition_variable_key(node)
+        if key in values:
+            return values[key][0]
+    return expr2str_shiftidx(node, vardict)
+
+
+def condition_values_from_dictionary(variables, vardict):
+    """The values of the variables of the condition of a lookahead
+    statement, for its evaluation with the dictionary when writing, as in
+    EndfParserPy (see ``register_condition_from_dictionary``).
+
+    The value of a variable (or of an element of an array) is that of
+    its C++ variable if it has been assigned, e.g. read before the
+    statement, and otherwise that in the dictionary of the section, with
+    the conversion of a field of its type (an integer variable accepts a
+    float with an integral value). A variable missing from the dictionary
+    is not available. The variables in an index (in ``variables`` before
+    the variable, see ``condition_variables``) are taken in the same way;
+    an element with an index variable that is not available is not
+    available either. A loop variable keeps its C++ variable.
+
+    Returns the code, to be placed in a block of its own before the
+    evaluation of the condition, and a dict with the C++ expressions of
+    the value and of the availability for the key of each variable
+    (``condition_variable_key``).
+    """
+    code = ""
+    values = {}
+    for vartok in variables:
+        if has_loopvartype(vartok, vardict):
+            continue
+        if find_parent_dict(vartok, vardict) is None:
+            raise VariableMissingError(f"variable {vartok} missing/not encountered")
+        vartypes = get_var_types(vartok, vardict)
+        if len(vartypes) != 1:
+            raise TypeError(f"variable {vartok} of the condition has several types")
+        dtype, specialtype = vartypes[0]
+        query = next(
+            q for q in get_query_modules() if q.is_responsible(vartok, vardict)
+        )
+        idxstrs = [
+            transform_nodes(idx, _index_code, vardict, values) for idx in vartok.indices
+        ]
+        # the index variables taken from the dictionary must be available
+        guards = [
+            values[condition_variable_key(w)][1]
+            for idx in vartok.indices
+            for w in condition_variables(idx, with_indices=False)
+            if condition_variable_key(w) in values
+        ]
+        num = len(values) + 1
+        value = f"cpp_cond_val_{num}"
+        avail = f"cpp_cond_avail_{num}"
+        cppvar = query.assemble_extvarname(
+            query.get_cpp_varname(vartok, vardict), idxstrs
+        )
+        idcs = "{" + ", ".join(idxstrs) + "}"
+        lookup = cpp.concat(
+            [
+                cpp.statement("py::object cpp_cond_obj"),
+                cpp.statement(
+                    f'{avail} = cpp_index_shifter_store.find_value("{vartok}", '
+                    + f"{idcs}, cpp_cond_obj)"
+                ),
+                cpp.pureif(
+                    avail,
+                    cpp.statement(
+                        f"{value} = " + _cast_pyobj("cpp_cond_obj", dtype, str(vartok))
+                    ),
+                ),
+            ]
+        )
+        read_check = query.did_read_var(vartok, vardict, idxstrs)
+        evaluation = cpp.ifelse(avail, cpp.statement(f"{value} = {cppvar}"), lookup)
+        code += cpp.comment(f"the value of {condition_variable_key(vartok)}")
+        code += cpp.statement(f"{map_dtype(dtype)} {value}{{}}")
+        if guards:
+            code += cpp.statement(f"bool {avail} = false")
+            evaluation = cpp.statement(f"{avail} = {read_check}") + evaluation
+            code += cpp.pureif(cpp.logical_and(guards), evaluation)
         else:
-            valcode = f"py::cast<{dtypestr}>({retobj})"
-        # values of float fields enter arithmetic as doubles, see `cpp_operand`
-        return CppFloatValue(valcode) if dtype == float else valcode
+            code += cpp.statement(f"bool {avail} = {read_check}")
+            code += evaluation
+        values[condition_variable_key(vartok)] = (
+            CppFloatValue(value) if dtype == float else value,
+            avail,
+        )
+    return code, values
 
 
 def get_expr_value_using_endf_dict(

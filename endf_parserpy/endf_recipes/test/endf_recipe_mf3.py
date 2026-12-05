@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/12
-# Last modified:   2026/11/30
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -172,6 +172,34 @@ if Z > 0.5 [lookahead=1]:
     [MAT,MF,MT/ Z, 0.0, 0, 0, 0, 0] CONT
 else:
     [MAT,MF,MT/ W, 0.0, 0, 0, 0, 0] CONT
+endif
+SEND
+"""
+
+
+# The condition uses B, read before the statement only if S > 0, and in
+# the branch beyond the record unit of the lookahead: when reading, it is
+# true only if B has been read before (see "Conditions with a lookahead"
+# in the guide); when writing, B is taken from the dictionary otherwise.
+ENDF_RECIPE_MF3_MT12 = """
+[MAT,MF,MT/ 0.0, 0.0, S, 0, 0, 0] HEAD
+if S > 0:
+    [MAT,MF,MT/ 0.0, 0.0, B, 0, 0, 0] CONT
+endif
+if B > 0 [lookahead=1]:
+    [MAT,MF,MT/ 0.0, 0.0, A, 0, 0, 0] CONT
+    [MAT,MF,MT/ 0.0, 0.0, B, 0, 0, 0] CONT
+endif
+SEND
+"""
+
+
+# an element of an array whose index is a variable read in the same
+# record, after the condition
+ENDF_RECIPE_MF3_MT13 = """
+[MAT,MF,MT/ 0.0, 0.0, 0, 0, 0, 0] HEAD
+if X[N] > 0 [lookahead=2]:
+    [MAT,MF,MT/ 0.0, 0.0, 0, 0, N, 0/ {X[i]}{i=1 to N} ] LIST
 endif
 SEND
 """

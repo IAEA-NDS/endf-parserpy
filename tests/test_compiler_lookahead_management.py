@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/11/30
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -84,7 +84,7 @@ def test_lookahead_with_loop_counted_at_run_time():
     # there at run time: two units are left; the parse function checks
     # the header and the body of the LIST record and the CONT record
     # after the loop, the code of the real reading has no checks; the
-    # write function has no limit of units from the loop on
+    # write function has no lookahead
     code = _generated_code(RECIPE_WITH_LOOP)
     assert code.count("int cpp_la_left = 2;") == 1
     assert code.count("cpp_la_left--;") == 3
@@ -122,8 +122,9 @@ def test_if_clause_within_lookahead_records():
     SEND
     """
     code = _generated_code(recipe)
-    # one lookahead block in the parse and one in the write function, the
-    # counter only in the parse function (no limit of units when writing)
-    assert code.count("// if statement evaluation with lookahead") == 2
+    # one lookahead block in the parse function; the write function
+    # evaluates the condition with the dictionary
+    assert code.count("// if statement evaluation with lookahead") == 1
+    assert code.count("// if statement evaluation with the dictionary") == 1
     assert code.count("int cpp_la_left = 2;") == 1
     assert code.count("cpp_la_left--;") == 2

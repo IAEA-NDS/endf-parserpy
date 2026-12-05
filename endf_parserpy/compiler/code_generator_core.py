@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/12/01
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -76,6 +76,7 @@ from .cpp_types import cpp_varops_query
 from .cpp_types.cpp_varops_query import (
     expr2str_shiftidx,
     logical_expr2cppstr,
+    condition_variables,
 )
 from .node_checks import (
     is_expr,
@@ -128,6 +129,7 @@ from .mode_management import (
     get_lookahead_seekg_statement,
     get_generate_expr_validation_func,
     get_lookahead_catch_clause,
+    get_condition_from_dictionary,
 )
 from hashlib import md5
 
@@ -567,6 +569,11 @@ def generate_code_for_if_statement(node, vardict):
             if counts_at_runtime(vardict):
                 return lookahead_end(vardict)
             raise TypeError("nested lookahead is not possible")
+        condition_from_dictionary = get_condition_from_dictionary(vardict)
+        if condition_from_dictionary is not None:
+            return _if_statement_with_dictionary(
+                if_head, if_body, vardict, condition_from_dictionary
+            )
         orig_vardict = vardict
         vardict = orig_vardict.copy()
         la_expr = get_child(lookahead_option, "expr")
@@ -635,6 +642,34 @@ def generate_code_for_if_statement(node, vardict):
 
     code = cpp.pureif(condition="! cpp_found_match", code=code)
     return code
+
+
+def _if_statement_with_dictionary(if_head, if_body, vardict, condition_from_dictionary):
+    """The code of ``if ... [lookahead=n]`` without a lookahead (writing):
+    the condition is evaluated with the values of its variables from the
+    dictionary (see register_condition_from_dictionary), as in
+    EndfParserPy, and a comparison with a missing variable is false. The
+    body is generated first, so that the variables first assigned in it
+    are known with their types."""
+    body_code = generate_code_from_parsetree(if_body, vardict)
+    values_code, values = condition_from_dictionary(
+        condition_variables(if_head), vardict
+    )
+    logical_expr_str = logical_expr2cppstr(if_head, vardict, values)
+    code = cpp.concat(
+        [
+            cpp.comment("if statement evaluation with the dictionary"),
+            cpp.block(
+                values_code
+                + cpp.pureif(
+                    condition=logical_expr_str,
+                    code=cpp.statement("cpp_found_match = true"),
+                )
+            ),
+            cpp.pureif(condition="cpp_found_match", code=body_code),
+        ]
+    )
+    return cpp.pureif(condition="! cpp_found_match", code=code)
 
 
 def generate_code_from_record_fields(node, vardict, skip=None, ofs=0):

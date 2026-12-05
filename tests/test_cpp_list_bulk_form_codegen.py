@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/03
-# Last modified:   2026/12/01
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -308,9 +308,9 @@ GOLDEN_COUNTS = {
         "type_checks_kept": 0,
     },
     "test": {
-        "bulk": 24,
-        "strided": 22,
-        "list": 16,
+        "bulk": 25,
+        "strided": 23,
+        "list": 17,
         "block": 10,
         "single": 5,
         "check": 3,
@@ -322,7 +322,7 @@ GOLDEN_COUNTS = {
             "assignment code": 1,
             "variable assigned or checked": 1,
         },
-        "type_checks_removed": 859,
+        "type_checks_removed": 876,
         "type_checks_kept": 15,
     },
 }

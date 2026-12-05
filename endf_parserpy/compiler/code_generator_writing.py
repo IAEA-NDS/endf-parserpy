@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/30
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -30,6 +30,7 @@ from .code_generator_writing_core import (
     contains_arithmetic,
     get_mat_from_mfmt_section,
     generate_section_writing_code,
+    condition_values_from_dictionary,
 )
 from endf_parserpy.recipe_parser.tree import Token
 from .expr_utils.conversion import convert_to_exprtree
@@ -66,6 +67,7 @@ from .mode_management import (
     register_lookahead_catch_clause,
     register_lookahead_without_unit_limit,
     register_unused_arrays,
+    register_condition_from_dictionary,
 )
 from .unused_arrays import find_unused_arrays
 from .endf2cpp_aux import (
@@ -489,6 +491,9 @@ def generate_cpp_writefun(name, endf_recipe, mat=None, mf=None, mt=None, parser=
     register_lookahead_without_unit_limit(vardict)
     register_lookahead_tellg_statement("", vardict)
     register_lookahead_seekg_statement("", vardict)
+    # the condition of an if statement with a lookahead is evaluated with
+    # the dictionary, as in EndfParserPy, without a lookahead
+    register_condition_from_dictionary(condition_values_from_dictionary, vardict)
 
     var_mat = VariableToken(Token("VARNAME", "MAT"))
     var_mf = VariableToken(Token("VARNAME", "MF"))

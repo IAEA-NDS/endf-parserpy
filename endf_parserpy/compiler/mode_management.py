@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/12
-# Last modified:   2026/11/30
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -300,6 +300,39 @@ def get_nested_element_hook(vardict):
         basic_ops = curdict.get("__basic_ops", {})
         if "nested_element_hook" in basic_ops:
             return basic_ops["nested_element_hook"]
+        if "__up" not in curdict:
+            return None
+        curdict = curdict["__up"]
+
+
+def register_condition_from_dictionary(func, vardict):
+    """Register the function that generates the values of the variables
+    of the condition of ``if ... [lookahead=n]`` taken from the
+    dictionary.
+
+    The code generator for writing registers such a function: the
+    condition is then evaluated with these values, without a lookahead,
+    as in EndfParserPy. The function receives the variables of the
+    condition (see ``condition_variables`` in cpp_varops_query.py) and
+    the scope, and returns the code that determines the values and a
+    dict with the C++ expressions of the value and of its availability
+    for the key of each variable (``condition_variable_key``). Without a
+    registered function (reading), the records of the lookahead are
+    read, see :func:`get_condition_from_dictionary`.
+    """
+    _register_getter(
+        func, vardict, "condition_from_dictionary", ("variables", "vardict")
+    )
+
+
+def get_condition_from_dictionary(vardict):
+    """Return the function registered with
+    :func:`register_condition_from_dictionary` or None (reading)."""
+    curdict = vardict
+    while True:
+        basic_ops = curdict.get("__basic_ops", {})
+        if "condition_from_dictionary" in basic_ops:
+            return basic_ops["condition_from_dictionary"]
         if "__up" not in curdict:
             return None
         curdict = curdict["__up"]

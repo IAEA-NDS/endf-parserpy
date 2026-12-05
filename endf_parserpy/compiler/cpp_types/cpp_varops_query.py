@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/21
-# Last modified:   2026/10/26
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -14,6 +14,7 @@ from endf_parserpy.recipe_parser.tree import Token
 from endf_parserpy.recipe_parser.tree import Tree
 from endf_parserpy.compiler.expr_utils.custom_nodes import VariableToken
 from endf_parserpy.compiler.expr_utils.node_trafos import (
+    node2str,
     node2cppstr,
     cpp_operand,
     CppFloatValue,
@@ -116,14 +117,58 @@ def _contains_arithmetic(node):
     return False
 
 
-def logical_expr2cppstr(node, vardict):
+def condition_variable_key(vartok):
+    """The key of a variable of a condition with its indices, e.g.
+    ``X[1]`` and ``X[2]`` have different keys (as tokens, they are equal)."""
+    if not vartok.indices:
+        return str(vartok)
+    idcs = [transform_nodes(idx, _key_str) for idx in vartok.indices]
+    return f"{vartok}[" + ",".join(idcs) + "]"
+
+
+def _key_str(node):
     if isinstance(node, VariableToken):
+        return condition_variable_key(node)
+    return node2str(node)
+
+
+def condition_variables(node, with_indices=True, out=None):
+    """The variables of a condition (or expression) with distinct keys
+    (:func:`condition_variable_key`), in the order of the recipe; with
+    ``with_indices``, also the variables in their indices, each before
+    the variable."""
+    out = {} if out is None else out
+    if isinstance(node, VariableToken):
+        if with_indices:
+            for idx in node.indices:
+                condition_variables(idx, with_indices, out)
+        out.setdefault(condition_variable_key(node), node)
+    elif isinstance(node, Tree):
+        for child in node.children:
+            condition_variables(child, with_indices, out)
+    return list(out.values())
+
+
+def logical_expr2cppstr(node, vardict, values=None):
+    """The C++ expression of a condition or expression.
+
+    A comparison is false if a variable in it has not been read. With
+    ``values`` (a dict with the key of a variable, see
+    :func:`condition_variable_key`, and the C++ expressions of its value
+    and availability), the variables in it are replaced by these values,
+    and a comparison is false if one of them is not available (the
+    condition of a lookahead statement evaluated with the dictionary,
+    see ``register_condition_from_dictionary``).
+    """
+    if isinstance(node, VariableToken):
+        if values is not None and condition_variable_key(node) in values:
+            return values[condition_variable_key(node)][0]
         return _mark_float_value(get_cpp_extvarname(node, vardict))
     elif is_minusexpr(node):
         # we assume that convert_to_expr_tree has been applied
         # and hence the "-" sign removed from the children of the minusexpr node
         child = node.children[0]
-        return "-(" + logical_expr2cppstr(child, vardict) + ")"
+        return "-(" + logical_expr2cppstr(child, vardict, values) + ")"
     elif is_if_condition(node):
         # special treatment: if variables missing/not read,
         # logical condition should evaluate to false
@@ -134,12 +179,16 @@ def logical_expr2cppstr(node, vardict):
         assert is_expr(expr1)
         assert is_expr(expr2)
         # the variables on both sides of the relation must have been read
-        vs = get_variables_in_expr(expr1)
-        vs.update(get_variables_in_expr(expr2))
-        # sorting for deterministic code generation
-        vs = sorted(vs)
-        lhs = logical_expr2cppstr(expr1, vardict)
-        rhs = logical_expr2cppstr(expr2, vardict)
+        if values is None:
+            vs = get_variables_in_expr(expr1)
+            vs.update(get_variables_in_expr(expr2))
+            # sorting for deterministic code generation
+            vs = sorted(vs)
+        else:
+            vs = condition_variables(expr1, with_indices=False)
+            vs += condition_variables(expr2, with_indices=False)
+        lhs = logical_expr2cppstr(expr1, vardict, values)
+        rhs = logical_expr2cppstr(expr2, vardict, values)
         if _contains_arithmetic(expr1) or _contains_arithmetic(expr2):
             # the result of arithmetic may be an exact fraction, which is
             # compared with a double, an int or another fraction
@@ -147,6 +196,9 @@ def logical_expr2cppstr(node, vardict):
         raw_logical_expr = "(" + "".join([lhs, str(relation), rhs]) + ")"
         var_checks = []
         for v in vs:
+            if values is not None and condition_variable_key(v) in values:
+                var_checks.append(values[condition_variable_key(v)][1])
+                continue
             indices = [get_idxstr(v, i, vardict) for i in range(len(v.indices))]
             var_checks.append(did_read_var(v, vardict, indices))
         if len(var_checks) == 0:
@@ -167,7 +219,7 @@ def logical_expr2cppstr(node, vardict):
         # in the parse tree, hence the operator is inferred from the
         # node type and the operands are the non-symbol children
         operands = [
-            cpp_operand(logical_expr2cppstr(c, vardict))
+            cpp_operand(logical_expr2cppstr(c, vardict, values))
             for c in node.children
             if not (isinstance(c, Token) and c in _OPERATOR_SYMBOLS)
         ]
@@ -178,7 +230,7 @@ def logical_expr2cppstr(node, vardict):
             return f"{func}({operands[0]}, {operands[1]})"
         return "(" + op.join(operands) + ")"
     elif isinstance(node, Tree):
-        parts = [logical_expr2cppstr(c, vardict) for c in node.children]
+        parts = [logical_expr2cppstr(c, vardict, values) for c in node.children]
         code = "(" + "".join(parts) + ")"
         if len(parts) == 1 and isinstance(parts[0], CppFloatValue):
             return CppFloatValue(code)

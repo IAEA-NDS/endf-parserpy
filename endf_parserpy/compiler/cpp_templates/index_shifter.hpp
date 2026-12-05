@@ -728,6 +728,26 @@ public:
         return refdict.contains(varname);
     }
 
+    // The value of a variable (no indices) or of an element of an array
+    // for the condition of a lookahead statement evaluated with the
+    // dictionary (writing): false if it is missing, which makes a
+    // comparison with it false, as in EndfParserPy. The index
+    // bookkeeping is that of get_value. Other errors are raised.
+    bool find_value(const std::string& varname, const std::vector<int>& indices, py::object& value) {
+        py::str key(varname);
+        if (! refdict.contains(key)) return false;
+        try {
+            value = lookup(varname, key, indices);
+        } catch (py::error_already_set& e) {
+            if (e.matches(PyExc_KeyError) || e.matches(PyExc_IndexError)) return false;
+            throw;
+        } catch (const std::out_of_range&) {
+            // a negative position in a list (see IndexShifter::shift_index)
+            return false;
+        }
+        return true;
+    }
+
     py::object get_value(const std::string& varname, const std::vector<int>& indices, const py::object& defval=py::none()) {
         py::str key(varname);
         if (! defval.is_none() && ! refdict.contains(key)) {

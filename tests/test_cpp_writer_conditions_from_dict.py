@@ -13,16 +13,16 @@
 when writing.
 
 When writing, EndfParserPy evaluates the condition of
-``if ... [lookahead=n]`` with the dictionary: a variable read before the
-statement or missing from it makes a comparison false. EndfParserCpp
+``if ... [lookahead=n]`` with the dictionary: a variable missing from it
+makes a comparison false. EndfParserCpp
 does the same, without a lookahead: the value of a variable is that of
 its C++ variable if it has been assigned, otherwise that in the
 dictionary. Each case is written by both parsers, which must give the
-same lines, or both fail. The recipes are those of MF1, MF3 and MF11 of
-the test flavor (endf_recipes/test).
+same lines, or both fail. The condition of ``while ... [lookahead=n]``
+is evaluated in the same way before each iteration. The recipes are
+those of MF1, MF3, MF11 and MF12 of the test flavor (endf_recipes/test).
 """
 
-import re
 import pytest
 from endf_parserpy import EndfParserCpp, EndfParserPy
 from endf_parserpy.compiler.code_generator_writing import generate_cpp_writefun
@@ -147,6 +147,35 @@ CASES = {
         {"N": 1, "P": {1: 1}, "Q": {1: 2}, "R": 3},
         4,
     ),
+    # while loops (MF12): the condition is evaluated before each
+    # iteration with the current value of the loop variable
+    "while_integral_float": (12, 1, {"X": {1: 1.5, 2: 2.5}, "L": {1: 4.0, 2: 2}}, 3),
+    "while_integral_float_ends": (
+        12,
+        1,
+        {"X": {1: 1.5, 2: 2.5}, "L": {1: 4, 2: 0.0}},
+        2,
+    ),
+    "while_non_integral_float": (12, 1, {"X": {1: 1.5}, "L": {1: 2.5}}, None),
+    # S is read before the loop only if F > 0: otherwise from the
+    # dictionary (EndfParserCpp raised the error of a missing variable)
+    "while_scalar_read_before": (12, 6, {"F": 1, "S": 0, "L": {1: 1, 2: 2}}, 4),
+    "while_scalar_from_dictionary": (12, 6, {"F": 0, "S": 0, "L": {1: 1, 2: 2}}, 3),
+    "while_scalar_from_dictionary_ends": (
+        12,
+        6,
+        {"F": 0, "S": 1, "L": {1: 2, 2: 1, 3: 5}},
+        2,
+    ),
+    "while_scalar_missing": (12, 6, {"F": 0, "L": {1: 1}}, None),
+    # Y[k,2] is beyond the units of the lookahead (lookahead=3, a for
+    # loop): its element is missing for k=3
+    "while_element_after_loop": (
+        12,
+        7,
+        {"N": {1: 2, 2: 1}, "Y": {1: {1: 1, 2: 5}, 2: {1: 4}}},
+        4,
+    ),
     # a repeat loop in the branch, an if clause within its records
     "repeat_loop": (11, 1, {"K": {1: 5, 2: 6}, "L": {1: 0, 2: 1}}, 3),
     "if_clause_in_records": (
@@ -182,16 +211,17 @@ def test_python_and_cpp_parser_write_the_same(case, arrays):
 
 
 def test_no_lookahead_in_write_functions():
-    # the write functions of the recipes of the test flavor with an if
-    # statement with a lookahead evaluate its condition with the
-    # dictionary
+    # the write functions of the recipes of the test flavor with a
+    # lookahead statement evaluate the conditions with the dictionary
     num = 0
     for mf, mts in endf_recipe_dictionary.items():
         for mt, recipe in mts.items():
-            if not re.search(r"^\s*if .*\[lookahead=", recipe, re.M):
+            if "[lookahead=" not in recipe:
                 continue
             code = generate_cpp_writefun("f", recipe, mf=mf, mt=mt)
-            assert "if statement evaluation with lookahead" not in code
-            assert "if statement evaluation with the dictionary" in code
+            assert "with lookahead" not in code
+            assert "lookahead of the body" not in code
+            assert "cpp_la_left" not in code
+            assert "with the dictionary" in code
             num += 1
     assert num > 0

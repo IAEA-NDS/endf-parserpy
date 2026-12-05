@@ -491,8 +491,8 @@ def generate_cpp_writefun(name, endf_recipe, mat=None, mf=None, mt=None, parser=
     register_lookahead_without_unit_limit(vardict)
     register_lookahead_tellg_statement("", vardict)
     register_lookahead_seekg_statement("", vardict)
-    # the condition of an if statement with a lookahead is evaluated with
-    # the dictionary, as in EndfParserPy, without a lookahead
+    # the condition of an if statement or a while loop with a lookahead is
+    # evaluated with the dictionary, as in EndfParserPy, without a lookahead
     register_condition_from_dictionary(condition_values_from_dictionary, vardict)
 
     var_mat = VariableToken(Token("VARNAME", "MAT"))

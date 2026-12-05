@@ -307,8 +307,8 @@ def get_nested_element_hook(vardict):
 
 def register_condition_from_dictionary(func, vardict):
     """Register the function that generates the values of the variables
-    of the condition of ``if ... [lookahead=n]`` taken from the
-    dictionary.
+    of the condition of a lookahead statement (``if ... [lookahead=n]``,
+    ``while ... [lookahead=n]``) taken from the dictionary.
 
     The code generator for writing registers such a function: the
     condition is then evaluated with these values, without a lookahead,

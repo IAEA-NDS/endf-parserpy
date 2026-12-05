@@ -1233,32 +1233,42 @@ def _condition_variables(node, out):
     return out
 
 
-def _while_condition_code(if_head, info, vardict):
+def _while_condition_code(if_head, info, vardict, values=None):
     """The code setting cpp_while_cond to the value of the condition of a
     while loop, with the rule for missing variables (see
     utils/while_loops.py): a variable that is not read is an error,
     unless it is an element of an array assigned in the body, which
     ends the loop (cpp_while_cond stays false). The errors are checked
-    first, as in EndfParserPy."""
+    first, as in EndfParserPy. With ``values`` (writing, see
+    _while_loop_with_dictionary), a variable is missing if it is not
+    available there."""
     code = cpp.comment("the condition of the while loop")
     elements = []
-    for v in _condition_variables(if_head, []):
+    if values is None:
+        variables = _condition_variables(if_head, [])
+    else:
+        variables = condition_variables(if_head)
+    for v in variables:
         if has_loopvartype(v, vardict):
             continue
         if find_parent_dict(v, vardict) is None:
             # rejected by check_while_loops
             raise TypeError(f"variable {v} of the while condition not found")
-        indices = [
-            cpp_varops_query.get_idxstr(v, i, vardict) for i in range(len(v.indices))
-        ]
-        read_check = cpp_varops_query.did_read_var(v, vardict, indices)
+        if values is None:
+            indices = [
+                cpp_varops_query.get_idxstr(v, i, vardict)
+                for i in range(len(v.indices))
+            ]
+            read_check = cpp_varops_query.did_read_var(v, vardict, indices)
+        else:
+            read_check = values[cpp_varops_query.condition_variable_key(v)][1]
         if str(v) in info.body_arrays and len(v.indices) > 0:
             elements.append(read_check)
             continue
         message = info.missing_variable_message(str(v))
         message = message.replace("\\", "\\\\").replace('"', '\\"')
         code += cpp.pureif(f"! ({read_check})", cpp.throw_runtime_error(message))
-    logical_expr_str = logical_expr2cppstr(if_head, vardict)
+    logical_expr_str = logical_expr2cppstr(if_head, vardict, values)
     condition = cpp.logical_and(elements + [logical_expr_str])
     code += cpp.pureif(condition, cpp.statement("cpp_while_cond = true"))
     return code
@@ -1314,20 +1324,53 @@ def _while_lookahead_vardefs(la_vardict, vardict, info):
     return code
 
 
+def _while_loop_with_dictionary(
+    if_head, while_body, info, vardict, condition_from_dictionary
+):
+    """The code of an iteration of ``while [k=start] condition
+    [lookahead=n]`` without a lookahead (writing): the condition is
+    evaluated with the values of its variables from the dictionary for
+    the current value of the loop variable (see
+    register_condition_from_dictionary), as in EndfParserPy. A missing
+    element of an array assigned in the body ends the loop, any other
+    missing variable is an error (see _while_condition_code). The body is
+    generated first, so that the variables first assigned in it are known
+    with their types."""
+    body_code = generate_code_from_parsetree(while_body, vardict)
+    values_code, values = condition_from_dictionary(
+        condition_variables(if_head), vardict
+    )
+    condition_code = cpp.concat(
+        [
+            cpp.statement("bool cpp_while_cond = false"),
+            values_code,
+            _while_condition_code(if_head, info, vardict, values),
+            cpp.pureif(condition="! cpp_while_cond", code=cpp.statement("break")),
+        ]
+    )
+    return cpp.concat(
+        [
+            cpp.comment("the condition of the while loop with the dictionary"),
+            cpp.block(condition_code),
+            body_code,
+        ]
+    )
+
+
 def generate_code_for_while_loop(node, vardict):
     """The code of ``while [k=start] condition [lookahead=n]``.
 
-    A C++ for loop over the loop variable without a stop condition. Each
-    iteration begins with the lookahead of the body, generated as that of
-    an if statement (generate_code_for_if_statement): the position in the
-    input is stored and restored, the variables that the lookahead assigns
-    are local variables (see _while_lookahead_vardefs), the records of the
-    body are read within a try block, and the condition is evaluated with
-    the read flags; the loop ends if it is false. A record
-    of another section ends the lookahead when reading. When writing, the
-    lookahead has no limit of record units (the condition is evaluated
-    with the dictionary, as in EndfParserPy), and a missing element ends
-    it. The body is then generated for the iteration.
+    A C++ for loop over the loop variable without a stop condition. When
+    reading, each iteration begins with the lookahead of the body,
+    generated as that of an if statement (generate_code_for_if_statement):
+    the position in the input is stored and restored, the variables that
+    the lookahead assigns are local variables (see
+    _while_lookahead_vardefs), the records of the body are read within a
+    try block, and the condition is evaluated with the read flags; the
+    loop ends if it is false. A record of another section ends the
+    lookahead. The body is then generated for the iteration. When
+    writing, the condition is evaluated with the dictionary, without a
+    lookahead (see _while_loop_with_dictionary).
     """
     if in_lookahead(vardict):
         # after the records of a lookahead counted at run time (the rule
@@ -1360,6 +1403,17 @@ def generate_code_for_while_loop(node, vardict):
         -4,
     )
     code += cpp.indent_code(init_readflag(loopvar, val=True))
+
+    condition_from_dictionary = get_condition_from_dictionary(vardict)
+    if condition_from_dictionary is not None:
+        code += cpp.indent_code(
+            _while_loop_with_dictionary(
+                if_head, while_body, info, vardict, condition_from_dictionary
+            )
+        )
+        code += cpp.close_block()
+        unregister_var(loopvar, vardict)
+        return node.precode + code
 
     # the lookahead of the body, with a copy of the scope that records
     # what its code assigns; the code placed on the nodes of the tree in

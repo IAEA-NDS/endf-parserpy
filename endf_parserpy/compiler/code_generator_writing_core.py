@@ -24,7 +24,6 @@ from .node_checks import (
     is_list,
     is_abbreviation,
 )
-from .lookahead_management import in_lookahead
 from . import endf2cpp_aux as aux
 from .endf2cpp_aux_writing import write_section_verbatim
 from .cpp_types import cpp_varaux
@@ -161,7 +160,7 @@ def get_array_accessor(vartok, site, vardict):
     so that a loop without iterations is not affected. ``None`` if this
     is not applicable.
     """
-    if site is None or len(vartok.indices) == 0 or in_lookahead(vardict):
+    if site is None or len(vartok.indices) == 0:
         return None
     registry = _accessor_registry(vardict)
     if registry is None:
@@ -196,9 +195,9 @@ def retrieves_element(vartok, indices, site, vardict):
     """Whether the value of the field ``site`` is retrieved with an element
     of the variable whose leading index expressions are ``indices``.
 
-    The value of a field of a record (outside a lookahead) is retrieved
-    from the dictionary before the code assigning it to the variables in
-    the field is executed, and without a default value, i.e. it either
+    The value of a field of a record is retrieved from the dictionary
+    before the code assigning it to the variables in the field is
+    executed, i.e. it either
     raises an exception or has accessed every level of the variable with
     the indices of the element (with ``CppArrayAccessor::get`` or
     ``IndexShifterStore::get_value``). Afterwards, registering an element
@@ -207,7 +206,7 @@ def retrieves_element(vartok, indices, site, vardict):
     each of these levels is already set, and the positions relative to
     them are valid.
     """
-    if site is None or vardict is None or in_lookahead(vardict):
+    if site is None or vardict is None:
         return False
     registry = _function_registry(vardict, "retrieved_elements")
     if registry is None:
@@ -231,7 +230,7 @@ def get_element_registrar(vartok, placement, vardict):
     instead of at each registration, with the same result. The registrar
     does nothing before its first use. ``None`` if this is not applicable.
     """
-    if placement is None or vardict is None or in_lookahead(vardict):
+    if placement is None or vardict is None:
         return None
     registry = _function_registry(vardict, "element_registrars")
     if registry is None:
@@ -258,12 +257,10 @@ def get_node_value_using_endf_dict(
     index_shifter_store,
     dtype,
     vardict,
-    defaults=None,
     idx=None,
     in_arithmetic=False,
     site=None,
 ):
-    defaults = {} if defaults is None else defaults
     if not isinstance(node, VariableToken):
         return node2cppstr(node)
     if in_arithmetic and dtype in (int, float):
@@ -282,11 +279,10 @@ def get_node_value_using_endf_dict(
         curidxstr = get_idxstr(node, i, vardict)
         idxstrs.append(curidxstr)
 
-    if site is not None and len(idxstrs) > 0 and dtype not in defaults:
-        if not in_lookahead(vardict):
-            _record_retrieval(node, idxstrs, site, vardict)
+    if site is not None and len(idxstrs) > 0:
+        _record_retrieval(node, idxstrs, site, vardict)
 
-    if dtype in (int, float) and dtype not in defaults and idx is None:
+    if dtype in (int, float) and idx is None:
         accname = get_array_accessor(node, site, vardict)
         if accname is not None:
             idcs = ", ".join(idxstrs)
@@ -294,8 +290,7 @@ def get_node_value_using_endf_dict(
             return CppFloatValue(valcode) if dtype == float else valcode
 
     idcsarg = "std::vector<int>({" + ", ".join(idxstrs) + "})"
-    defval = "py::none()" if dtype not in defaults else f"py::cast({defaults[dtype]})"
-    retobj = f'{index_shifter_store}.get_value("{varname}", {idcsarg}, {defval})'
+    retobj = f'{index_shifter_store}.get_value("{varname}", {idcsarg}, py::none())'
 
     # if the accessed object is a container
     # the idx specification allows to get a specific
@@ -427,7 +422,7 @@ def condition_values_from_dictionary(variables, vardict):
 
 
 def get_expr_value_using_endf_dict(
-    node, index_shifter_store, dtype, vardict, defaults=None, idx=None, site=None
+    node, index_shifter_store, dtype, vardict, idx=None, site=None
 ):
     node = convert_to_exprtree(node)
     node = transform_nodes(node, expand_abbreviation, vardict)
@@ -437,7 +432,6 @@ def get_expr_value_using_endf_dict(
         index_shifter_store,
         dtype,
         vardict,
-        defaults,
         idx=idx,
         in_arithmetic=contains_arithmetic(node),
         site=site,

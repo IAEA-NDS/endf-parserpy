@@ -724,10 +724,6 @@ public:
         return true;
     }
 
-    bool has_value(const std::string& varname) {
-        return refdict.contains(varname);
-    }
-
     // The value of a variable (no indices) or of an element of an array
     // for the condition of a lookahead statement evaluated with the
     // dictionary (writing): false if it is missing, which makes a

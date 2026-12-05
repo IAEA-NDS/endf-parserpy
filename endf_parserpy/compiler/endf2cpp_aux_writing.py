@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/05/18
-# Last modified:   2026/10/25
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024 International Atomic Energy Agency (IAEA)
 #
@@ -26,21 +26,9 @@ def prepare_line(linevar, mat, mf, mt, linenum, write_opts):
     return code
 
 
-def prepare_line_la(linevar, mat, mf, mt, linenum, write_opts, lookahead):
-    if lookahead:
-        return ""
-    return prepare_line(linevar, mat, mf, mt, linenum, write_opts)
-
-
 def prepare_send(linevar, mat, mf, write_opts):
     code = cpp.statement(f"{linevar} = cpp_prepare_send({mat}, {mf}, {write_opts})")
     return code
-
-
-def prepare_send_la(linevar, mat, mf, write_opts, lookahead):
-    if lookahead:
-        return ""
-    return prepare_send(linevar, mat, mf, write_opts)
 
 
 def set_numeric_field(linevar, fieldpos, dtype, value, write_opts):

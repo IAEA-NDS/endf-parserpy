@@ -3,14 +3,14 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/04/12
-# Last modified:   2026/12/01
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2024 International Atomic Energy Agency (IAEA)
 #
 ############################################################
 
 """The counter of the records of ``if ... [lookahead=n]`` in the C++
-generator.
+generator (reading).
 
 ``lookahead=n`` means the first n record units read at run time: a
 HEAD, CONT, DIR, TEXT, INTG, SEND or STOP record counts 1, a LIST,
@@ -26,23 +26,19 @@ holds the units left, and the code of each unit begins with a check
 that ends the lookahead once they are used up
 (:func:`count_lookahead_unit`). The check throws a
 ``std::out_of_range``, which the catch clause of the lookahead catches
-(see ``get_lookahead_catch_clause`` in mode_management.py) and which
-leaves loops of any depth. The code of a lookahead without a record
-loop or if clause within its records is the same as with counting in
-the recipe text only.
+(``LOOKAHEAD_CATCH_CLAUSE``) and which leaves loops of any depth. The
+code of a lookahead without a record loop or if clause within its
+records is the same as with counting in the recipe text only.
 
 The lookahead of ``while [k=start] condition [lookahead=n]`` reads the
 body before each iteration in the same way. In addition, a record of
 another section (its MAT, MF or MT number differs from those of the
-section, e.g. the SEND record) ends it when reading
-(:func:`ends_at_control_records`), so that the loop ends there.
+section, e.g. the SEND record) ends it (:func:`ends_at_control_records`),
+so that the loop ends there.
 
-When writing, EndfParserPy evaluates the condition with the whole
-dictionary. The C++ writer emulates the lookahead with the data of the
-dictionary; from its first record loop or if clause on, it has no limit
-of units (the mode registers ``register_lookahead_without_unit_limit``):
-no counter and no checks are generated, and the records are read until
-the end of the lookahead or a missing value ends it.
+When writing, the condition is evaluated with the dictionary, as in
+EndfParserPy, without a lookahead (see
+``register_condition_from_dictionary`` in mode_management.py).
 
 The lookahead of an if statement works on local copies of all variables
 of its scope, which undo its changes when it ends. The lookahead of a
@@ -58,11 +54,15 @@ assigns get a local variable, see ``generate_code_for_while_loop``.
 
 from . import cpp_primitives as cpp
 from .variable_management import find_parent_dict
-from .mode_management import lookahead_without_unit_limit
 
 
 # the C++ variable with the units left of a lookahead counted at run time
 RUNTIME_COUNTER = "cpp_la_left"
+
+# the exception declaration of the catch clause around the records of a
+# lookahead, e.g. for the end of its units or a record of another section
+# (see ends_at_control_records)
+LOOKAHEAD_CATCH_CLAUSE = "const std::out_of_range& e"
 
 
 def init_lookahead_counter(steps, vardict):
@@ -117,7 +117,7 @@ def runtime_counter_definition(vardict):
     """The definition of the counter of a lookahead counted at run time,
     with the units left at its first record loop or if clause, for the
     beginning of the code of its records; empty otherwise."""
-    if not counts_at_runtime(vardict) or lookahead_without_unit_limit(vardict):
+    if not counts_at_runtime(vardict):
         return ""
     pardic = find_parent_dict("__lookahead", vardict)
     code = cpp.comment(
@@ -138,8 +138,8 @@ def lookahead_end(vardict):
 
 def lookahead_end_check(vardict):
     """The code that ends a lookahead counted at run time if its units are
-    used up; empty otherwise (also without a limit of units)."""
-    if not counts_at_runtime(vardict) or lookahead_without_unit_limit(vardict):
+    used up; empty otherwise."""
+    if not counts_at_runtime(vardict):
         return ""
     return cpp.pureif(
         f"{RUNTIME_COUNTER} == 0",
@@ -161,8 +161,6 @@ def count_lookahead_unit(vardict):
     if pardic is None:
         return ""
     if "__lookahead_runtime" in pardic:
-        if lookahead_without_unit_limit(vardict):
-            return ""
         code = lookahead_end_check(vardict)
         code += cpp.statement(f"{RUNTIME_COUNTER}--")
         return code

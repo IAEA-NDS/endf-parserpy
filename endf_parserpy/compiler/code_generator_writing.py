@@ -60,12 +60,7 @@ from .mode_management import (
     register_finalize_line_tape_func,
     register_prepare_section_func,
     register_finalize_section_func,
-    register_lookahead_tellg_statement,
-    register_lookahead_seekg_statement,
     register_generate_expr_validation_func,
-    register_lookahead_presence_check,
-    register_lookahead_catch_clause,
-    register_lookahead_without_unit_limit,
     register_unused_arrays,
     register_condition_from_dictionary,
 )
@@ -80,8 +75,8 @@ from .endf2cpp_aux import (
     read_raw_line,
 )
 from .endf2cpp_aux_writing import (
-    prepare_line_la,
-    prepare_send_la,
+    prepare_line,
+    prepare_send,
     set_numeric_field,
     set_text_field,
     set_tab1_body,
@@ -91,7 +86,6 @@ from .endf2cpp_aux_writing import (
     open_section,
     close_section,
 )
-from .lookahead_management import in_lookahead, counts_at_runtime
 from .variable_management import expand_abbreviation
 
 
@@ -149,55 +143,25 @@ def _bind_field_value(valcode):
     return type(valcode)(name), code
 
 
-def _lookahead_defaults(defaults, vardict):
-    # The defaults of missing variables in a lookahead (see the NOTE in
-    # _get_numeric_field_wrapper), except from the first record loop or
-    # if clause within its records on, where the lookahead has no limit of
-    # record units (see lookahead_management.py): there a missing variable
-    # ends the lookahead (the error of get_value is caught by its catch
-    # clause), so that e.g. a repeat loop over an array missing from the
-    # dictionary ends, and the variables of the condition not read are
-    # false, as in EndfParserPy.
-    if counts_at_runtime(vardict):
-        return None
-    return defaults
-
-
 def _get_numeric_field_wrapper(node, idx, dtype, vardict):
-    code = ""
-    if not in_lookahead(vardict):
-        # elements of arrays in loops with an accessor, see get_array_accessor
-        valcode = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", dtype, vardict, site=node
-        )
-        valcode = _convert_field_value(node, valcode, dtype, lenient=False)
-        valcode, code = _bind_field_value(valcode)
-        code += set_numeric_field("cpp_draft_line", idx, dtype, valcode, "write_opts")
-    else:
-        # defaults are used in lookahead for if-condition evaluation
-        # NOTE: not ideal to use precoded values instead of dealing
-        #       with missing variables directly, but the best solution
-        #       I am able to come up with given the existing code structure.
-        #       A variable whose value is a default is not marked as read,
-        #       and an element of an array whose values are defaults is
-        #       not stored, see _lookahead_presence_check_wrapper.
-        defaults = _lookahead_defaults({int: -99999, float: -99999.9}, vardict)
-        valcode = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", dtype, vardict, defaults
-        )
-        valcode = _convert_field_value(node, valcode, dtype, lenient=True)
+    # elements of arrays in loops with an accessor, see get_array_accessor
+    valcode = get_expr_value_using_endf_dict(
+        node, "cpp_index_shifter_store", dtype, vardict, site=node
+    )
+    valcode = _convert_field_value(node, valcode, dtype)
+    valcode, code = _bind_field_value(valcode)
+    code += set_numeric_field("cpp_draft_line", idx, dtype, valcode, "write_opts")
     return valcode, code
 
 
-def _convert_field_value(node, valcode, dtype, lenient):
+def _convert_field_value(node, valcode, dtype):
     # The value of an expression with arithmetic may be an exact fraction
     # or a double; it is converted to the type of the field. An integer
-    # field requires an integer, except within a lookahead (lenient).
+    # field requires an integer.
     if not contains_arithmetic(convert_to_exprtree(node)):
         return valcode
     if dtype == int:
-        func = "cpp_round_to_int" if lenient else "cpp_to_integer"
-        return f"{func}({valcode})"
+        return f"cpp_to_integer({valcode})"
     if dtype == float:
         return f"cpp_to_double({valcode})"
     return valcode
@@ -206,19 +170,12 @@ def _convert_field_value(node, valcode, dtype, lenient):
 def _get_text_field_wrapper(node, start, length, vardict, pad=False):
     # pad: the field has no length in the recipe and spans the remaining
     # text columns, so that a shorter value is padded with blanks
-    code = ""
-    if not in_lookahead(vardict):
-        valcode = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", str, vardict
-        )
-        code += set_text_field(
-            "cpp_draft_line", start, length, valcode, str(VariableToken(node)), pad
-        )
-    else:
-        defaults = _lookahead_defaults({str: " " * 11}, vardict)
-        valcode = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", str, vardict, defaults
-        )
+    valcode = get_expr_value_using_endf_dict(
+        node, "cpp_index_shifter_store", str, vardict
+    )
+    code = set_text_field(
+        "cpp_draft_line", start, length, valcode, str(VariableToken(node)), pad
+    )
     return valcode, code
 
 
@@ -243,10 +200,9 @@ def _get_tab1_body_wrapper(xvar, yvar, nr, np, vardict):
     code += cpp.statement(f"{valcode}.Y = {yvalue}")
     code += cpp.statement(f"{valcode}.INT = {INTvalue}")
     code += cpp.statement(f"{valcode}.NBT = {NBTvalue}")
-    if not in_lookahead(vardict):
-        code += set_tab1_body(
-            "cpp_draft_line", valcode, "mat", "mf", "mt", "linenum", "write_opts"
-        )
+    code += set_tab1_body(
+        "cpp_draft_line", valcode, "mat", "mf", "mt", "linenum", "write_opts"
+    )
     # all members of tab1_body are assigned anew before each use, so its
     # content can be moved to the variables of the record instead of copied
     return f"std::move({valcode})", code
@@ -265,10 +221,9 @@ def _get_tab2_body_wrapper(nr, vardict):
     )
     code += cpp.statement(f"{valcode}.INT = {INTvalue}")
     code += cpp.statement(f"{valcode}.NBT = {NBTvalue}")
-    if not in_lookahead(vardict):
-        code += set_tab2_body(
-            "cpp_draft_line", valcode, "mat", "mf", "mt", "linenum", "write_opts"
-        )
+    code += set_tab2_body(
+        "cpp_draft_line", valcode, "mat", "mf", "mt", "linenum", "write_opts"
+    )
     # all members of tab2_body are assigned anew before each use, so its
     # content can be moved to the variables of the record instead of copied
     return f"std::move({valcode})", code
@@ -276,21 +231,15 @@ def _get_tab2_body_wrapper(nr, vardict):
 
 def _get_custom_int_field_wrapper(node, start, length, vardict, idx=None, row=None):
     code = ""
-    if not in_lookahead(vardict):
-        if row is not None:
-            # element idx of the values retrieved by _custom_int_row_binder
-            valcode = f"{row}[{idx}]"
-        else:
-            valcode = get_expr_value_using_endf_dict(
-                node, "cpp_index_shifter_store", int, vardict, idx=idx
-            )
-            valcode, code = _bind_field_value(valcode)
-        code += set_custom_int_field("cpp_draft_line", start, length, valcode)
+    if row is not None:
+        # element idx of the values retrieved by _custom_int_row_binder
+        valcode = f"{row}[{idx}]"
     else:
-        defaults = _lookahead_defaults({int: -99999}, vardict)
         valcode = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", int, vardict, defaults, idx=idx
+            node, "cpp_index_shifter_store", int, vardict, idx=idx
         )
+        valcode, code = _bind_field_value(valcode)
+    code += set_custom_int_field("cpp_draft_line", start, length, valcode)
     return valcode, code
 
 
@@ -303,8 +252,6 @@ def _custom_int_row_binder(node, count, vardict):
     # (see get_array_accessor), which reads a row of a numpy array with a
     # row per record (e.g. KIJ with array_type="numpy") directly. None is
     # returned if this is not applicable.
-    if in_lookahead(vardict):
-        return None, ""
     exprtree = transform_nodes(convert_to_exprtree(node), expand_abbreviation, vardict)
     if not isinstance(exprtree, VariableToken):
         return None, ""
@@ -328,56 +275,24 @@ def _custom_int_row_binder(node, count, vardict):
 
 
 def _get_counter_field_wrapper(node, idx, vardict):
-    code = ""
-    if not in_lookahead(vardict):
-        pyobj = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", None, vardict
-        )
-        valcode = f"py::len({pyobj})"
-        code += set_numeric_field("cpp_draft_line", idx, int, valcode, "write_opts")
-    else:
-        defaults = {int: -99999}
-        pyobj = get_expr_value_using_endf_dict(
-            node, "cpp_index_shifter_store", None, vardict
-        )
-        valcode = f"py::len({pyobj})"
+    pyobj = get_expr_value_using_endf_dict(
+        node, "cpp_index_shifter_store", None, vardict
+    )
+    valcode = f"py::len({pyobj})"
+    code = set_numeric_field("cpp_draft_line", idx, int, valcode, "write_opts")
     return valcode, code
 
 
-def _lookahead_presence_check_wrapper(vartok):
-    # In a lookahead, absent variables are substituted by default values
-    # (see _get_numeric_field_wrapper). Such a variable must not count
-    # as read, so that any comparison involving it in the if-condition
-    # evaluates to false, in line with EndfParserPy, which treats
-    # comparisons with variables missing in the dictionary as false.
-    return f'cpp_index_shifter_store.has_value("{vartok}")'
-
-
 def _prepare_send_func_wrapper(vardict):
-    code = prepare_send_la(
-        "cpp_draft_line", "mat", "mf", "write_opts", in_lookahead(vardict)
-    )
-    return code
+    return prepare_send("cpp_draft_line", "mat", "mf", "write_opts")
 
 
 def _prepare_line_func_wrapper(vardict):
-    code = prepare_line_la(
-        "cpp_draft_line",
-        "mat",
-        "mf",
-        "mt",
-        "linenum",
-        "write_opts",
-        in_lookahead(vardict),
-    )
-    return code
+    return prepare_line("cpp_draft_line", "mat", "mf", "mt", "linenum", "write_opts")
 
 
 def _finalize_line_func_wrapper(vardict):
-    if in_lookahead(vardict):
-        return ""
-    code = cpp.statement("cont << cpp_draft_line")
-    return code
+    return cpp.statement("cont << cpp_draft_line")
 
 
 def _nested_element_func_wrapper(
@@ -475,22 +390,6 @@ def generate_cpp_writefun(name, endf_recipe, mat=None, mf=None, mt=None, parser=
     register_prepare_section_func(_prepare_section_func_wrapper, vardict)
     register_finalize_section_func(_finalize_section_func_wrapper, vardict)
     register_generate_expr_validation_func(_generate_expr_validation_wrapper, vardict)
-    register_lookahead_presence_check(_lookahead_presence_check_wrapper, vardict)
-    # When writing, the lookahead merely serves to evaluate the if-condition
-    # with the data in the dictionary. If the records of a branch cannot be
-    # evaluated with these data, e.g. because a variable of the branch is
-    # absent and an expression depending on it cannot be handled, this is
-    # no error: the branch simply does not apply. Variables of the
-    # if-condition not available at this point are not marked as read,
-    # see _lookahead_presence_check_wrapper, so the condition is false.
-    register_lookahead_catch_clause("const std::exception& e", vardict)
-    # From its first record loop or if clause on, the lookahead reads what
-    # the condition needs from the dictionary, without a limit of record
-    # units, as EndfParserPy evaluates the condition with the whole
-    # dictionary when writing (see lookahead_management.py).
-    register_lookahead_without_unit_limit(vardict)
-    register_lookahead_tellg_statement("", vardict)
-    register_lookahead_seekg_statement("", vardict)
     # the condition of an if statement or a while loop with a lookahead is
     # evaluated with the dictionary, as in EndfParserPy, without a lookahead
     register_condition_from_dictionary(condition_values_from_dictionary, vardict)

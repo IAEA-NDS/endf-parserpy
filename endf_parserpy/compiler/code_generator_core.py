@@ -59,6 +59,7 @@ from .lookahead_management import (
     begin_while_lookahead,
     while_lookahead_assigns,
     while_lookahead_preparations,
+    LOOKAHEAD_CATCH_CLAUSE,
 )
 from .variable_management import (
     register_abbreviation,
@@ -109,7 +110,6 @@ from .expr_utils.exceptions import (
     SeveralUnknownVariablesError,
 )
 from .mode_management import (
-    lookahead_without_unit_limit,
     get_numeric_field_getter,
     get_text_field_getter,
     get_tab1_body_getter,
@@ -128,7 +128,6 @@ from .mode_management import (
     get_lookahead_tellg_statement,
     get_lookahead_seekg_statement,
     get_generate_expr_validation_func,
-    get_lookahead_catch_clause,
     get_condition_from_dictionary,
 )
 from hashlib import md5
@@ -602,7 +601,7 @@ def generate_code_for_if_statement(node, vardict):
                         vardef_code,
                         cpp.trycatch(
                             la_body_code,
-                            get_lookahead_catch_clause(vardict),
+                            LOOKAHEAD_CATCH_CLAUSE,
                             cpp.comment("// accept failure in lookahead"),
                         ),
                         cpp.pureif(
@@ -1426,10 +1425,6 @@ def generate_code_for_while_loop(node, vardict):
     la_steps = int(transform_nodes(la_expr.children[0], node2str))
     init_lookahead_counter(la_steps, la_vardict)
     end_at_control_records(la_vardict)
-    if lookahead_without_unit_limit(la_vardict):
-        # writing: no limit of record units, a missing variable ends the
-        # lookahead (see lookahead_management.py)
-        start_runtime_counting(la_vardict)
     root = node
     while root.parent is not None:
         root = root.parent
@@ -1462,7 +1457,7 @@ def generate_code_for_while_loop(node, vardict):
                             vardef_code,
                             cpp.trycatch(
                                 la_body_code,
-                                get_lookahead_catch_clause(la_vardict),
+                                LOOKAHEAD_CATCH_CLAUSE,
                                 cpp.comment("// accept failure in lookahead"),
                             ),
                             condition_code,

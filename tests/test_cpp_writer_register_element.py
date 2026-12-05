@@ -18,9 +18,8 @@ each level is the first index of the loop creating the elements, also if
 an inner array is empty. The code generator
 
 - omits the registration in the code of a field if the value of the field
-  is retrieved with an element of the variable with these leading indices
-  (outside a lookahead), as the retrieval has set the start indices of
-  these levels already;
+  is retrieved with an element of the variable with these leading indices,
+  as the retrieval has set the start indices of these levels already;
 - registers the elements in a loop with a CppElementRegistrar declared
   before the outermost loop of the same scope (not in a loop containing a
   lookahead), which looks up the index bookkeeping of the variable once;

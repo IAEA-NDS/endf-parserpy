@@ -249,33 +249,6 @@ def get_generate_expr_validation_func(vardict):
     return _get_getter("generate_expr_validation_func", vardict)
 
 
-def register_lookahead_presence_check(func, vardict):
-    """Register a function that generates the C++ expression telling
-    whether a variable read in a lookahead is actually available.
-
-    The function receives the variable token and returns a string with
-    a boolean C++ expression. Only the code generator for writing
-    registers such a function; in the absence of a registered function,
-    a variable assigned in a lookahead is always considered read.
-    Otherwise, a scalar assigned in a lookahead is marked as read and an
-    element of an array is stored (and thus contained) only if the
-    expression is true.
-    """
-    _register_getter(func, vardict, "lookahead_presence_check", ("vartok",))
-
-
-def get_lookahead_presence_check(vardict):
-    """Return the registered presence check or None if there is none."""
-    curdict = vardict
-    while True:
-        basic_ops = curdict.get("__basic_ops", {})
-        if "lookahead_presence_check" in basic_ops:
-            return basic_ops["lookahead_presence_check"]
-        if "__up" not in curdict:
-            return None
-        curdict = curdict["__up"]
-
-
 def register_nested_element_hook(func, vardict):
     """Register a function that returns code to be executed where the
     code for parsing creates an element of a nested array (before the
@@ -335,52 +308,6 @@ def get_condition_from_dictionary(vardict):
             return basic_ops["condition_from_dictionary"]
         if "__up" not in curdict:
             return None
-        curdict = curdict["__up"]
-
-
-def register_lookahead_catch_clause(clause, vardict):
-    """Register the exception declaration of the catch clause around
-    the evaluation of a lookahead, e.g. ``const std::exception& e``.
-
-    Without a registered clause, only ``std::out_of_range`` exceptions
-    are caught, see :func:`get_lookahead_catch_clause`.
-    """
-    basic_ops = vardict.setdefault("__basic_ops", {})
-    basic_ops["lookahead_catch_clause"] = clause
-
-
-def register_lookahead_without_unit_limit(vardict):
-    """Register that a lookahead has no limit of record units once it is
-    counted at run time (writing: the condition is evaluated with the
-    data of the dictionary, as in EndfParserPy), see
-    lookahead_management.py."""
-    basic_ops = vardict.setdefault("__basic_ops", {})
-    basic_ops["lookahead_without_unit_limit"] = True
-
-
-def lookahead_without_unit_limit(vardict):
-    """Whether :func:`register_lookahead_without_unit_limit` was called
-    for the mode (False by default: reading)."""
-    curdict = vardict
-    while True:
-        basic_ops = curdict.get("__basic_ops", {})
-        if "lookahead_without_unit_limit" in basic_ops:
-            return basic_ops["lookahead_without_unit_limit"]
-        if "__up" not in curdict:
-            return False
-        curdict = curdict["__up"]
-
-
-def get_lookahead_catch_clause(vardict):
-    """Return the registered catch clause for lookaheads or the default
-    ``const std::out_of_range& e``."""
-    curdict = vardict
-    while True:
-        basic_ops = curdict.get("__basic_ops", {})
-        if "lookahead_catch_clause" in basic_ops:
-            return basic_ops["lookahead_catch_clause"]
-        if "__up" not in curdict:
-            return "const std::out_of_range& e"
         curdict = curdict["__up"]
 
 

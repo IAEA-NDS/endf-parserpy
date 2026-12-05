@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/12/01
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -373,11 +373,12 @@ def test_write(ParserCls, case):
     assert section_lines == _section_lines(mt, records)
 
 
-# EndfParserPy writes an array of array_type list or numpy with the index
+# Both parsers write an array of array_type list or numpy with the index
 # of its first access as the first index of each level, which here is the
 # second element of a row, Y[k,2], in the condition: writing then fails
-# (UnavailableIndexError), as with if ... [lookahead=n]
-_PY_LIST_FIRST_ACCESS = {
+# (EndfParserPy: UnavailableIndexError, EndfParserCpp: IndexError), as
+# with if ... [lookahead=n]
+_LIST_FIRST_ACCESS = {
     "loop_within_lookahead_records",
     "loop_within_lookahead_records_one_iteration",
     "loop_within_lookahead_records_partial",
@@ -387,9 +388,7 @@ ROUND_TRIPS = [
     for case in CASES
     for ParserCls in PARSER_CLASSES
     for arrays in ARRAY_TYPES
-    if not (
-        ParserCls is EndfParserPy and arrays != "dict" and case in _PY_LIST_FIRST_ACCESS
-    )
+    if not (arrays != "dict" and case in _LIST_FIRST_ACCESS)
 ]
 
 
@@ -418,12 +417,38 @@ def test_python_and_cpp_parser_read_the_same(arrays, case):
     compare_objects(dict_py, dict_cpp)
 
 
+@pytest.mark.parametrize("ParserCls", PARSER_CLASSES)
+@pytest.mark.parametrize("arrays", ["list", "numpy"])
+@pytest.mark.parametrize("case", sorted(_LIST_FIRST_ACCESS))
+def test_first_access_in_condition_with_list_arrays(ParserCls, arrays, case):
+    mt, records, _ = CASES[case]
+    endf_dict = _make_parser(EndfParserPy, array_type=arrays).parse(
+        _section(mt, records)
+    )
+    with pytest.raises(Exception, match="index"):
+        _make_parser(ParserCls, array_type=arrays).write(endf_dict)
+
+
 @pytest.mark.parametrize("case", CASES.keys())
 def test_python_and_cpp_parser_write_the_same(case):
     mt, _, section = CASES[case]
     endf_dict = _expected(mt, section)
     lines_py = _lines(_make_parser(EndfParserPy).write(endf_dict))
     lines_cpp = _lines(_make_parser(EndfParserCpp).write(endf_dict))
+    assert lines_py == lines_cpp
+
+
+@pytest.mark.parametrize("arrays", ["list", "numpy"])
+@pytest.mark.parametrize(
+    "case", [case for case in CASES if case not in _LIST_FIRST_ACCESS]
+)
+def test_python_and_cpp_parser_write_the_same_list_arrays(case, arrays):
+    mt, records, _ = CASES[case]
+    endf_dict = _make_parser(EndfParserPy, array_type=arrays).parse(
+        _section(mt, records)
+    )
+    lines_py = _lines(_make_parser(EndfParserPy, array_type=arrays).write(endf_dict))
+    lines_cpp = _lines(_make_parser(EndfParserCpp, array_type=arrays).write(endf_dict))
     assert lines_py == lines_cpp
 
 

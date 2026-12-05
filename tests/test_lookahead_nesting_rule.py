@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/12/01
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -163,7 +163,8 @@ def test_rule_accepts_shipped_recipes(flavor):
         "pendf": 59,
         "errorr": 0,
         "gendf": 0,
-        # with the 12 while loops and the if statement of MF12
-        "test": 37,
+        # with the 12 while loops and the if statement of MF12, and the
+        # if statements of MF3/MT12 and MF3/MT13
+        "test": 39,
     }
     assert num == expected[flavor]

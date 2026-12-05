@@ -35,6 +35,8 @@ from .endf_recipe_mf3 import ENDF_RECIPE_MF3_MT8
 from .endf_recipe_mf3 import ENDF_RECIPE_MF3_MT9
 from .endf_recipe_mf3 import ENDF_RECIPE_MF3_MT10
 from .endf_recipe_mf3 import ENDF_RECIPE_MF3_MT11
+from .endf_recipe_mf3 import ENDF_RECIPE_MF3_MT12
+from .endf_recipe_mf3 import ENDF_RECIPE_MF3_MT13
 
 # NJOY PENDF specific alterations
 from .endf_recipe_mf1 import ENDF_RECIPE_MF1_MT1
@@ -147,6 +149,8 @@ defdic(endf_recipe_dictionary, (3, 8), ENDF_RECIPE_MF3_MT8)
 defdic(endf_recipe_dictionary, (3, 9), ENDF_RECIPE_MF3_MT9)
 defdic(endf_recipe_dictionary, (3, 10), ENDF_RECIPE_MF3_MT10)
 defdic(endf_recipe_dictionary, (3, 11), ENDF_RECIPE_MF3_MT11)
+defdic(endf_recipe_dictionary, (3, 12), ENDF_RECIPE_MF3_MT12)
+defdic(endf_recipe_dictionary, (3, 13), ENDF_RECIPE_MF3_MT13)
 defdic(endf_recipe_dictionary, (1, 1), ENDF_RECIPE_MF1_MT1)
 defdic(endf_recipe_dictionary, (1, 2), ENDF_RECIPE_MF1_MT2)
 defdic(endf_recipe_dictionary, (1, 3), ENDF_RECIPE_MF1_MT3)

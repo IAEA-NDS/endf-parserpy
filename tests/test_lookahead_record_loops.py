@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/11/30
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -39,9 +39,12 @@ MAT = 1
 MF = 11
 
 
-def _make_parser(ParserCls):
+def _make_parser(ParserCls, **kwargs):
     return ParserCls(
-        endf_format="test", ignore_send_records=True, ignore_missing_tpid=True
+        endf_format="test",
+        ignore_send_records=True,
+        ignore_missing_tpid=True,
+        **kwargs,
     )
 
 
@@ -278,12 +281,28 @@ def test_python_and_cpp_parser_read_the_same(case):
     compare_objects(dict_py, dict_cpp)
 
 
+def _write_outcome(parser, endf_dict):
+    # the lines written, or None if writing fails
+    try:
+        return _lines(parser.write(endf_dict))
+    except Exception:
+        return None
+
+
+@pytest.mark.parametrize("arrays", ["dict", "list", "numpy"])
 @pytest.mark.parametrize("case", CASES.keys())
-def test_python_and_cpp_parser_write_the_same(case):
+def test_python_and_cpp_parser_write_the_same(case, arrays):
+    # with array_type list or numpy, both parsers would fail to write a
+    # dictionary of MF11/MT2 with W, whose condition uses W[2] before
+    # W[1] is written (see test_while_loop.py)
     mt, records, _ = CASES[case]
-    endf_dict = _make_parser(EndfParserPy).parse(_section(mt, records))
-    lines_py = _lines(_make_parser(EndfParserPy).write(endf_dict))
-    lines_cpp = _lines(_make_parser(EndfParserCpp).write(endf_dict))
+    endf_dict = _make_parser(EndfParserPy, array_type=arrays).parse(
+        _section(mt, records)
+    )
+    lines_py = _write_outcome(_make_parser(EndfParserPy, array_type=arrays), endf_dict)
+    lines_cpp = _write_outcome(
+        _make_parser(EndfParserCpp, array_type=arrays), endf_dict
+    )
     assert lines_py == lines_cpp
 
 
@@ -309,9 +328,8 @@ def test_condition_beyond_the_lookahead_records_when_writing():
     # The condition of a lookahead may only use variables read within its
     # n units: MF11/MT2 (lookahead=1) uses W[2], read by the second
     # record, so that it is false when reading. When writing, both
-    # parsers evaluate the condition with the whole dictionary
-    # (EndfParserCpp reads ahead without a limit of units from the loop
-    # on), so it is true for this dictionary and both write the if branch.
+    # parsers evaluate the condition with the dictionary, so it is true
+    # for this dictionary and both write the if branch.
     endf_dict = {MF: {2: {"MAT": MAT, "MF": MF, "MT": 2, "N": 2, "W": {1: 3, 2: 7}}}}
     lines_py = _lines(_make_parser(EndfParserPy).write(endf_dict))
     lines_cpp = _lines(_make_parser(EndfParserCpp).write(endf_dict))

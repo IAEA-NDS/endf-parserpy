@@ -270,17 +270,23 @@ but not ``W[2]``:
         endfor
     endif
 
-The condition of a lookahead may only use variables read within its
-``n`` units. A variable not read makes a comparison false when
-reading. When writing, both parsers evaluate the condition with the
-variables of the dictionary, and a variable missing from it makes a
-comparison false: :class:`~endf_parserpy.EndfParserPy` evaluates it
-directly, :class:`~endf_parserpy.EndfParserCpp` reads the records of
-the branch ahead from the dictionary, without a limit of units from the
-first record loop or if clause within them on (before it, no further
-than the ``n`` units). A condition with a variable beyond the ``n``
-units, e.g. ``W[2]`` above, may therefore be true when the dictionary
-is written and false when the file is read again.
+The condition of a lookahead may only use variables read before the
+statement or within its ``n`` units, so that reading gives the branch
+that was written. A variable not read makes a comparison false when
+reading. When writing, there is no lookahead: both parsers evaluate the
+condition directly with the values in the dictionary, and a variable
+missing from it makes a comparison false. An integer variable accepts a
+float with an integral value, e.g. ``2.0``, as in a field. A condition
+with a variable beyond the ``n`` units, e.g. ``W[2]`` above, may
+therefore be true when the dictionary is written and false when the
+file is read again.
+
+With ``array_type="list"`` or ``"numpy"``, the first element accessed
+at a level of an array is taken as the element with the first index of
+that level, also when it is accessed by a condition when writing. The
+condition should therefore use the first element of each level of an
+array of the branch, e.g. ``X[1]`` for elements written from ``X[1]``
+on. With ``W[2]`` above, both parsers fail to write such data.
 
 Lookaheads cannot be nested: a lookahead statement must not come
 within the records of another lookahead, that is, before its ``n``
@@ -302,6 +308,24 @@ here after the CONT record:
 Both parsers check this rule when they are created and raise a
 ``NestedLookaheadError``, a :exc:`ValueError`, that names the recipe
 and the two statements.
+
+A condition decides the branch from the file when reading and from the
+dictionary when writing. A recipe gives the same branch in both
+directions if its conditions follow these rules:
+
+- Each variable of a condition is read before the statement, or within
+  the ``n`` units of its lookahead, and every branch that assigns the
+  variable reads it from the same field of the same record, as each
+  branch of the MF33 recipe reads ``LB`` from the same field. A variable
+  that another branch reads from another field may be stored with a
+  value that selects another branch when the dictionary is written.
+- Branches are selected by integer variables, such as the flags of the
+  ENDF-6 format. A float compared with a threshold is written with a
+  limited number of digits and may compare differently when the file is
+  read again.
+- The conditions of consecutive ``while`` loops (see
+  :ref:`while_loop_sec`) exclude each other, e.g. ``== 0`` and
+  ``> 0``, so that each record belongs to one run.
 
 
 .. _while_loop_sec:
@@ -338,10 +362,9 @@ iterations; the arrays of its body are then absent from the dictionary,
 as for a ``for`` loop without iterations. After the loop, the loop
 variable is not defined, as after a ``repeat`` loop.
 
-**Writing.** The condition is evaluated with the dictionary for the
-current value of the loop variable. :class:`~endf_parserpy.EndfParserCpp`
-reads the records of the body ahead from the dictionary to do so,
-without a limit of units.
+**Writing.** Before each iteration, the condition is evaluated with
+the dictionary for the current value of the loop variable, without a
+lookahead, as that of an if statement.
 
 **Missing variables.** An element of an array assigned in the body that
 the condition uses and that is missing ends the loop: the lookahead did
@@ -397,15 +420,15 @@ need an if statement with lookahead around it; the lookahead of the
 statement, which the rule above rejects, and the condition would have
 to be written twice, once for the next value of the loop variable.
 
-In :class:`~endf_parserpy.EndfParserCpp`, the lookahead of an iteration
-takes the same time whatever the number of iterations before it, as it
-starts from empty arrays for the arrays of the body. This needs that the
-loop uses each such array only with the loop variable as an index, e.g.
-``X[k]`` or ``X[k,i]`` (``X[j,k]`` in a ``for`` loop over ``j``), and
-that the array occurs neither before the loop nor after it within a
-loop around it. Otherwise, e.g. if the
-body uses ``X[k-1]``, the lookahead works on a copy of the array, and
-the time of a run grows with the square of its length.
+When reading with :class:`~endf_parserpy.EndfParserCpp`, the lookahead
+of an iteration takes the same time whatever the number of iterations
+before it, as it starts from empty arrays for the arrays of the body.
+This needs that the loop uses each such array only with the loop
+variable as an index, e.g. ``X[k]`` or ``X[k,i]`` (``X[j,k]`` in a
+``for`` loop over ``j``), and that the array occurs neither before the
+loop nor after it within a loop around it. Otherwise, e.g. if the body
+uses ``X[k-1]``, the lookahead works on a copy of the array, and the
+time of a run grows with the square of its length.
 
 When writing with ``check_arrays=True``,
 :class:`~endf_parserpy.EndfParserPy` reports elements of the arrays of

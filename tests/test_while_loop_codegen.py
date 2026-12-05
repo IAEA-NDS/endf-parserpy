@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/30
-# Last modified:   2026/12/01
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -11,15 +11,16 @@
 
 """The code generated for ``while [k=start] condition [lookahead=n]``.
 
-Each iteration of the C++ loop begins with the lookahead of the body,
-generated as that of an if statement; when reading, a record of another
+When reading, each iteration of the C++ loop begins with the lookahead
+of the body, generated as that of an if statement; a record of another
 section ends it, and its record units are counted as those of an if
 statement, at run time from a record loop on (the counter is defined
-within the loop, i.e. for each iteration). When writing, it has no limit
-of units. The lookahead has local variables only for the variables it
-assigns: an empty array for an array of the body whose loop never uses
-an element of an earlier iteration, otherwise a copy. The behavior is
-tested in test_while_loop.py.
+within the loop, i.e. for each iteration). The lookahead has local
+variables only for the variables it assigns: an empty array for an array
+of the body whose loop never uses an element of an earlier iteration,
+otherwise a copy. When writing, the condition is evaluated with the
+dictionary, without a lookahead. The behavior is tested in
+test_while_loop.py.
 """
 
 import re
@@ -44,6 +45,16 @@ def test_control_records_end_the_lookahead_when_reading():
     write_code = generate_cpp_writefun("f", _recipe(1), mf=12, mt=1)
     assert parse_code.count(CONTROL_CHECK) == 1
     assert CONTROL_CHECK not in write_code
+
+
+@pytest.mark.parametrize("mt", range(1, 12))
+def test_no_lookahead_when_writing(mt):
+    code = generate_cpp_writefun("f", _recipe(mt), mf=12, mt=mt)
+    assert "// lookahead of the body of the while loop" not in code
+    assert "try {" not in code
+    assert code.count("// the condition of the while loop with the dictionary") == (
+        2 if mt == 2 else 1
+    )
 
 
 def test_runtime_counter_defined_in_each_iteration():
@@ -73,9 +84,6 @@ def test_message_of_missing_variable_in_code():
         assert code.count(message) == 1
 
 
-GENERATORS = [generate_cpp_parsefun, generate_cpp_writefun]
-
-
 def _copied_arrays(code):
     # the arrays copied by a lookahead (as for an if statement)
     return set(re.findall(r"NestedArray<[^>]*>& glob_(var_\w+) = ", code))
@@ -88,21 +96,19 @@ def _lookaheads(code):
     )
 
 
-@pytest.mark.parametrize("generate", GENERATORS)
 @pytest.mark.parametrize("mt", range(1, 12))
-def test_arrays_of_the_body_not_copied(generate, mt):
+def test_arrays_of_the_body_not_copied(mt):
     # only MT11, whose body uses L[k-1], copies an array
-    code = generate("f", _recipe(mt), mf=12, mt=mt)
+    code = generate_cpp_parsefun("f", _recipe(mt), mf=12, mt=mt)
     expected = {"var_L_1d_int_NestedArray"} if mt == 11 else set()
     assert _copied_arrays(code) == expected
 
 
-@pytest.mark.parametrize("generate", GENERATORS)
-def test_variables_not_assigned_get_no_local_variable(generate):
+def test_variables_not_assigned_get_no_local_variable():
     # MF12/MT2: the second lookahead declares the arrays of its body,
     # empty, and the scalars it assigns, but not the arrays of the first
     # run (nor MAT, MF, MT, ZA, AWR, the loop variable)
-    code = generate("f", _recipe(2), mf=12, mt=2)
+    code = generate_cpp_parsefun("f", _recipe(2), mf=12, mt=2)
     first, second = _lookaheads(code)
     assert "NestedArray<int, 1> var_IGA_1d_int_NestedArray;" in first
     assert "var_IGA_1d_int_NestedArray" not in second
@@ -113,10 +119,9 @@ def test_variables_not_assigned_get_no_local_variable(generate):
         assert name not in first + second
 
 
-@pytest.mark.parametrize("generate", GENERATORS)
-def test_scalar_read_before_not_copied(generate):
+def test_scalar_read_before_not_copied():
     # MF12/MT6: S of the condition is read before the loop
-    code = generate("f", _recipe(6), mf=12, mt=6)
+    code = generate_cpp_parsefun("f", _recipe(6), mf=12, mt=6)
     (lookahead,) = _lookaheads(code)
     assert "var_S_" not in lookahead and "aux_S_read" not in lookahead
 

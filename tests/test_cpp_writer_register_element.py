@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/11/02
-# Last modified:   2026/11/02
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -18,12 +18,11 @@ each level is the first index of the loop creating the elements, also if
 an inner array is empty. The code generator
 
 - omits the registration in the code of a field if the value of the field
-  is retrieved with an element of the variable with these leading indices
-  (outside a lookahead), as the retrieval has set the start indices of
-  these levels already;
+  is retrieved with an element of the variable with these leading indices,
+  as the retrieval has set the start indices of these levels already;
 - registers the elements in a loop with a CppElementRegistrar declared
-  before the outermost loop of the same scope (not in a loop containing a
-  lookahead), which looks up the index bookkeeping of the variable once;
+  before the outermost loop of the same scope, which looks up the index
+  bookkeeping of the variable once;
 - registers the remaining elements with the store, without constructing
   a std::string or std::vector, so that nothing is done in dict mode.
 
@@ -150,8 +149,8 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "endfor\n",
             [("X", 1, "store")],
         ),
-        # in a lookahead, the value is retrieved with a default value, so
-        # the registration remains (it is omitted after the lookahead)
+        # the condition of a lookahead is evaluated with the dictionary,
+        # without a lookahead: omitted after the retrieval in the branch
         (
             "for i=1 to N:\n"
             "    for j=1 to M:\n"
@@ -160,9 +159,10 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "        endif\n"
             "    endfor\n"
             "endfor\n",
-            [("X", 1, "store"), ("Y", 1, "store")],
+            [],
         ),
-        # a loop containing a lookahead gets no registrar
+        # a loop containing a lookahead, whose condition is evaluated
+        # with the dictionary when writing: registrar
         (
             "for i=1 to N:\n"
             "    [MAT,MF,MT/ 0.0, 0.0, K[i], 0, 0, 0] CONT\n"
@@ -173,7 +173,7 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "        endif\n"
             "    endfor\n"
             "endfor\n",
-            [("X", 1, "store")],
+            [("X", 1, "registrar")],
         ),
     ],
 )

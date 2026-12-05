@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2026/10/25
-# Last modified:   2026/10/25
+# Last modified:   2026/12/05
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
@@ -439,7 +439,8 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "endfor\n",
             [("2", "X")],
         ),
-        # a loop containing a lookahead
+        # a loop containing a lookahead, whose condition is evaluated
+        # with the dictionary when writing
         (
             "for i=1 to N:\n"
             "    [MAT,MF,MT/ X[i], 0.0, L, 0, 0, 0] CONT\n"
@@ -447,7 +448,7 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "        [MAT,MF,MT/ 0.0, 0.0, 0, 0, 0, 0] CONT\n"
             "    endif\n"
             "endfor\n",
-            [],
+            [("1", "X")],
         ),
         # loops within a section or a named LIST record, not around them
         (

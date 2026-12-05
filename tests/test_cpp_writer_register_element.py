@@ -21,8 +21,8 @@ an inner array is empty. The code generator
   is retrieved with an element of the variable with these leading indices,
   as the retrieval has set the start indices of these levels already;
 - registers the elements in a loop with a CppElementRegistrar declared
-  before the outermost loop of the same scope (not in a loop containing a
-  lookahead), which looks up the index bookkeeping of the variable once;
+  before the outermost loop of the same scope, which looks up the index
+  bookkeeping of the variable once;
 - registers the remaining elements with the store, without constructing
   a std::string or std::vector, so that nothing is done in dict mode.
 
@@ -161,7 +161,8 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "endfor\n",
             [],
         ),
-        # a loop containing a lookahead gets no registrar
+        # a loop containing a lookahead, whose condition is evaluated
+        # with the dictionary when writing: registrar
         (
             "for i=1 to N:\n"
             "    [MAT,MF,MT/ 0.0, 0.0, K[i], 0, 0, 0] CONT\n"
@@ -172,7 +173,7 @@ _HEAD = "[MAT,MF,MT/ 0.0, 0.0, N, M, 0, 0] HEAD\n"
             "        endif\n"
             "    endfor\n"
             "endfor\n",
-            [("X", 1, "store")],
+            [("X", 1, "registrar")],
         ),
     ],
 )

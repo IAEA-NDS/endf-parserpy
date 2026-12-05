@@ -85,19 +85,10 @@ def _abbreviations(node, abbrevs):
         _abbreviations(c, abbrevs)
 
 
-def _contains_lookahead(node):
-    if isinstance(node, Token):
-        return False
-    if node.data == "lookahead_option":
-        return True
-    return any(_contains_lookahead(c) for c in node.children)
-
-
 def _loops_of_scope(node):
     # The loops around node (not node itself) from the innermost one
     # outwards, within the scope of node, i.e. with the same
-    # IndexShifterStore, up to the first loop that contains a lookahead,
-    # whose records are generated twice (excluded).
+    # IndexShifterStore.
     curnode = node
     while getattr(curnode, "parent", None) is not None:
         parent = curnode.parent
@@ -109,8 +100,6 @@ def _loops_of_scope(node):
             if get_child(parent, "list_name", nofail=True) is not None:
                 return
         if is_loop(parent):
-            if _contains_lookahead(parent):
-                return
             yield parent
         curnode = parent
 
@@ -119,8 +108,7 @@ def _hoisting_loop(vartok, site, vardict):
     # The outermost loop around the field `site` (in the same scope) in
     # which the variable occurs only in this field (as any variable with
     # this name, in any expression, condition, loop bound, index or
-    # abbreviation), or None. The loop must not contain a lookahead, whose
-    # records are generated twice.
+    # abbreviation), or None.
     name = str(vartok)
     abbrevs = {str(k): v for k, v in vardict.get("__abbrevs", {}).items()}
     loop = None

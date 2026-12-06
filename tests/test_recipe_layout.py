@@ -40,11 +40,12 @@ def test_layout_of_matrix_definitions():
 
 def test_layout_of_regular_blocks():
     # b[j,k,m] of MF6 LAW=1: a block of the indices k and m for each j,
-    # created before the loop over k
+    # created before the loop over k (in subsection[i], and for MT=18 with
+    # JP > 0 in neutron[nu] and photon[nu])
     layout = recipe_layout.get_recipe_layout(get_recipe_dict("endf6-ext")[6])
     kinds = {a[3] for a in layout["assignments"] if a[2] == "b"}
     assert kinds == {("NestedArray", "float", 3, 2)}
-    assert [b[2:] for b in layout["blocks"]] == [("b", 1)]
+    assert [b[2:] for b in layout["blocks"]] == [("b", 1)] * 3
 
 
 def test_layout_of_nested_arrays():

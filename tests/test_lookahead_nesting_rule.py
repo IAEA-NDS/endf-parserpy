@@ -157,9 +157,9 @@ def test_rule_accepts_shipped_recipes(flavor):
         get_recipe_parsetree_dic(recipes), recipes
     )
     expected = {
-        "endf6-ext": 62,
-        "endf6": 58,
-        "jendl": 61,
+        "endf6-ext": 64,
+        "endf6": 60,
+        "jendl": 63,
         "pendf": 59,
         "errorr": 0,
         "gendf": 0,

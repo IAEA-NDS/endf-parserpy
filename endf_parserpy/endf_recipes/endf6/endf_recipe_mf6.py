@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/09
+# Last modified:   2026/12/06
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -122,90 +122,185 @@ ENDF_RECIPE_MF6 = """
 #                     further discussion.
 
 [MAT, 6, MT/ ZA, AWR, JP, LCT, NK, 0]HEAD
-for i=1 to NK:
-    (subsection[i])
-        [MAT, 6, MT/ ZAP, AWP, LIP, LAW, NR, NP/ Eint / yi]TAB1 (yields)
-        if LAW == 1:
+if JP == 0:
+    # Standard MF6/MT section
+    for i=1 to NK:
+        (subsection[i])
+            [MAT, 6, MT/ ZAP, AWP, LIP, LAW, NR, NP/ Eint / yi]TAB1 (yields)
 
-            # var LANG:
-            #    Indicator which selects the angular representation
-            #    to be used; if
-            #        - LANG=1,     Legendre coefficients are used,
-            #        - LANG=2,     Kalbach-Mann systematics are used,
-            #        - LANG=11-15, a tabulated angular distribution
-            #                      is given using NA/2 cosines and the
-            #                      interpolation scheme specified
-            #                      by LANG-10 (for example, LANG=12
-            #                      selects linear-linear interpolation).
-            # var LEP:
-            #    Interpolation scheme for secondary energy;
-            #    LEP=1 for histogram,
-            #    LEP=2 for linear-linear, etc.
-            #
-            # var NE:
-            #    Number of secondary energy points given in E
-            #
-            # var INT:
-            #    (TAB2) INT array to specify interpolation
-            #    schemes to interpolate between energies in E.
-            #
-            # var NBT:
-            #    (TAB2) NBT array to specify breaks between
-            #    interpolation domains associated with E.
-            #
-            # var NEP:
-            #    Number of secondary energy points in the distribution.
-            #
-            # var ND:
-            #     Number of discrete energies given.
-            #     The first ND≥0 entries in the list of NEP energies are discrete, and the
-            #     remaining (NEP-ND)≥ 0 entries are to be used with LEP to describe a
-            #     continuous distribution. Discrete primary photons should be flagged with
-            #     negative energies.
-            #
-            # var NA:
-            #     Number of angular parameters.
-            #     Use NA=0 for isotropic distributions (note that all options are identical if
-            #     NA=0).
-            #     Use NA=1 or 2 with LANG=2 (Kalbach-Mann).
+            if LAW == 1:
+                # Continuum Energy-Angle Distributions
+                #
+                # var LANG:
+                #    Indicator which selects the angular representation
+                #    to be used; if
+                #        - LANG=1,     Legendre coefficients are used,
+                #        - LANG=2,     Kalbach-Mann systematics are used,
+                #        - LANG=11-15, a tabulated angular distribution
+                #                      is given using NA/2 cosines and the
+                #                      interpolation scheme specified
+                #                      by LANG-10 (for example, LANG=12
+                #                      selects linear-linear interpolation).
+                # var LEP:
+                #    Interpolation scheme for secondary energy;
+                #    LEP=1 for histogram,
+                #    LEP=2 for linear-linear, etc.
+                #
+                # var NE:
+                #    Number of secondary energy points given in E
+                #
+                # var INT:
+                #    (TAB2) INT array to specify interpolation
+                #    schemes to interpolate between energies in E.
+                #
+                # var NBT:
+                #    (TAB2) NBT array to specify breaks between
+                #    interpolation domains associated with E.
+                #
+                # var NEP:
+                #    Number of secondary energy points in the distribution.
+                #
+                # var ND:
+                #     Number of discrete energies given.
+                #     The first ND≥0 entries in the list of NEP energies are discrete, and the
+                #     remaining (NEP-ND)≥ 0 entries are to be used with LEP to describe a
+                #     continuous distribution. Discrete primary photons should be flagged with
+                #     negative energies.
+                #
+                # var NA:
+                #     Number of angular parameters.
+                #     Use NA=0 for isotropic distributions (note that all options are identical if
+                #     NA=0).
+                #     Use NA=1 or 2 with LANG=2 (Kalbach-Mann).
 
-            [MAT, 6, MT/ 0.0, 0.0, LANG, LEP, NR, NE/ Eint ]TAB2
-            for j=1 to NE:
-                NW := NEP[j] * (NA[j]+2)
-                [MAT, 6, MT/ 0.0, E[j] , ND[j], NA[j], NW, NEP[j]/
-                             {Ep[j,k], {b[j,k,m]}{m=0 to NA[j]}}{k=1 to NEP[j]} ]LIST
-            endfor
-
-        # Discrete Two-Body Scattering
-        elif LAW == 2:
-            [MAT, 6, MT/ 0.0, 0.0, 0, 0, NR, NE/ Eint ]TAB2
-            for j=1 to NE:
-                [MAT, 6, MT/ 0.0, E[j], LANG[j], 0, NLW[j], NL[j] / {A[j,l]}{l=1 to NLW[j]} ]LIST
-            endfor
-
-        # Charged-Particle Elastic Scattering (LAW=5)
-        elif LAW == 5:
-            [MAT, 6, MT/ SPI, 0.0, LIDP, 0, NR, NE / Eint ]TAB2
-            for j=1 to NE:
-                [MAT, 6, MT/ 0.0, E[j] , LTP[j], 0, NW[j], NL[j]/
-                             {A[j,k]}{k=1 to NW[j]} ]LIST
-            endfor
-
-        # N-body Phase-Space distribution (LAW=6) (manual 6.2.7, p. 136)
-        elif LAW == 6:
-            [MAT, 6, MT/ APSX, 0.0, 0, 0, 0, NPSX]CONT
-
-        # Laboratory Angle-Energy Law (LAW=7) (manual 6.2.9, p. 146)
-        elif LAW == 7:
-            [MAT, 6, MT/ 0.0, 0.0, 0, 0, NR, NE / E]TAB2 (E_interpol)
-            for j=1 to NE:
-                [MAT, 6, MT/ 0.0, E[j], 0, 0, NRM, NMU[j] / mu ]TAB2 (mu_interpol[j])
-                for k=1 to NMU[j]:
-                    [MAT, 6, MT/ 0.0, mu[j,k] , 0, 0, NRP, NEP / Ep / f ]TAB1 (table[j,k])
+                [MAT, 6, MT/ 0.0, 0.0, LANG, LEP, NR, NE/ Eint ]TAB2
+                for j=1 to NE:
+                    NW := NEP[j] * (NA[j]+2)
+                    [MAT, 6, MT/ 0.0, E[j] , ND[j], NA[j], NW, NEP[j]/
+                                 {Ep[j,k], {b[j,k,m]}{m=0 to NA[j]}}{k=1 to NEP[j]} ]LIST
                 endfor
-            endfor
+
+            elif LAW == 2:
+                # Discrete Two-Body Scattering
+
+                [MAT, 6, MT/ 0.0, 0.0, 0, 0, NR, NE/ Eint ]TAB2
+                for j=1 to NE:
+                    [MAT, 6, MT/ 0.0, E[j], LANG[j], 0, NLW[j], NL[j] / {A[j,l]}{l=1 to NLW[j]} ]LIST
+                endfor
+
+            elif LAW == 5:
+                # Charged-Particle Elastic Scattering (LAW=5)
+
+                [MAT, 6, MT/ SPI, 0.0, LIDP, 0, NR, NE / Eint ]TAB2
+                for j=1 to NE:
+                    [MAT, 6, MT/ 0.0, E[j] , LTP[j], 0, NW[j], NL[j]/
+                             {A[j,k]}{k=1 to NW[j]} ]LIST
+                endfor
+
+
+            elif LAW == 6:
+                # N-body Phase-Space distribution (LAW=6) (manual 6.2.7, p. 136)
+
+                [MAT, 6, MT/ APSX, 0.0, 0, 0, 0, NPSX]CONT
+
+            elif LAW == 7:
+                 # Laboratory Angle-Energy Law (LAW=7) (manual 6.2.9, p. 146)
+
+                [MAT, 6, MT/ 0.0, 0.0, 0, 0, NR, NE / E]TAB2 (E_interpol)
+                for j=1 to NE:
+                    [MAT, 6, MT/ 0.0, E[j], 0, 0, NRM, NMU[j] / mu ]TAB2 (mu_interpol[j])
+                    for k=1 to NMU[j]:
+                        [MAT, 6, MT/ 0.0, mu[j,k] , 0, 0, NRP, NEP / Ep / f ]TAB1 (table[j,k])
+                    endfor
+                endfor
+            endif
+        (/subsection[i])
+    endfor
+elif MT == 18:
+    # JP > 0: fission observables (ENDF-102, sections 6.2 and 6.3.9.3)
+    # JP = JPP*10 + JPN; the index i of neutron[i] and photon[i] is the
+    # multiplicity nu if the subsections are in the recommended order
+    # (LIP = nu); LIPN[i] and LIPG[i] keep the LIP given in the file.
+    # pn and pg are the probabilities P(nu,E) of the neutrons (JPN > 0,
+    # i.e. JP % 10 > 0) and photons (JPP > 0, i.e. JP >= 10), given in
+    # the place of the yields yi. A particle with JPX = 0 is usually not
+    # given here (NK = NKN or NKP); if it is, its subsection has the
+    # usual yield yi and LAW = 1 or 7.
+    # LAW = -5 (neutrons) and LAW = -15 (photons): no further records,
+    # the spectra are in MF5 and MF15 (MF4 and MF14 for the angles).
+
+    # Prompt fission neutrons
+    while [i=0] ZAPN[i] == 1.0 [lookahead=1]:
+        if JP % 10 > 0:
+            [MAT, 6, MT/ ZAPN[i], AWPN[i], LIPN[i], LAWN[i], NR, NP/ Eint / pn]TAB1 (neutron[i])
+        else:
+            [MAT, 6, MT/ ZAPN[i], AWPN[i], LIPN[i], LAWN[i], NR, NP/ Eint / yi]TAB1 (neutron[i])
         endif
-    (/subsection[i])
-endfor
+        if LAWN[i] == 1:
+            (neutron[i])
+                (distribution)
+                    [MAT, 6, MT/ 0.0, 0.0, LANG, LEP, NR, NE/ Eint ]TAB2
+                    for j=1 to NE:
+                        NW := NEP[j] * (NA[j]+2)
+                        [MAT, 6, MT/ 0.0, E[j] , ND[j], NA[j], NW, NEP[j]/
+                                     {Ep[j,k], {b[j,k,m]}{m=0 to NA[j]}}{k=1 to NEP[j]} ]LIST
+                    endfor
+                (/distribution)
+            (/neutron[i])
+        elif LAWN[i] == 7:
+            (neutron[i])
+                (distribution)
+                    [MAT, 6, MT/ 0.0, 0.0, 0, 0, NR, NE / E]TAB2 (E_interpol)
+                    for j=1 to NE:
+                        [MAT, 6, MT/ 0.0, E[j], 0, 0, NRM, NMU[j] / mu ]TAB2 (mu_interpol[j])
+                        for k=1 to NMU[j]:
+                            [MAT, 6, MT/ 0.0, mu[j,k] , 0, 0, NRP, NEP / Ep / f ]TAB1 (table[j,k])
+                        endfor
+                    endfor
+                (/distribution)
+            (/neutron[i])
+        elif LAWN[i] > 0:
+            stop("only LAW=1 or LAW=7 (or LAW<=0) expected in MF6/MT18 with JP>0")
+        endif
+    endwhile
+
+    # Prompt fission photons
+    while [i=0] ZAPG[i] == 0.0 [lookahead=1]:
+        if JP >= 10:
+            [MAT, 6, MT/ ZAPG[i], AWPG[i], LIPG[i], LAWG[i], NR, NP/ Eint / pg]TAB1 (photon[i])
+        else:
+            [MAT, 6, MT/ ZAPG[i], AWPG[i], LIPG[i], LAWG[i], NR, NP/ Eint / yi]TAB1 (photon[i])
+        endif
+        if LAWG[i] == 1:
+            (photon[i])
+                (distribution)
+                    [MAT, 6, MT/ 0.0, 0.0, LANG, LEP, NR, NE/ Eint ]TAB2
+                    for j=1 to NE:
+                        NW := NEP[j] * (NA[j]+2)
+                        [MAT, 6, MT/ 0.0, E[j] , ND[j], NA[j], NW, NEP[j]/
+                                     {Ep[j,k], {b[j,k,m]}{m=0 to NA[j]}}{k=1 to NEP[j]} ]LIST
+                    endfor
+                (/distribution)
+            (/photon[i])
+        elif LAWG[i] == 7:
+            (photon[i])
+                (distribution)
+                    [MAT, 6, MT/ 0.0, 0.0, 0, 0, NR, NE / E]TAB2 (E_interpol)
+                    for j=1 to NE:
+                        [MAT, 6, MT/ 0.0, E[j], 0, 0, NRM, NMU[j] / mu ]TAB2 (mu_interpol[j])
+                        for k=1 to NMU[j]:
+                            [MAT, 6, MT/ 0.0, mu[j,k] , 0, 0, NRP, NEP / Ep / f ]TAB1 (table[j,k])
+                        endfor
+                    endfor
+                (/distribution)
+            (/photon[i])
+        elif LAWG[i] > 0:
+            stop("only LAW=1 or LAW=7 (or LAW<=0) expected in MF6/MT18 with JP>0")
+        endif
+    endwhile
+
+else:
+    stop("JP > 0 in MF6 only for fission observables, MT=18")
+endif
 SEND
 """

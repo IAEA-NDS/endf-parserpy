@@ -296,11 +296,17 @@ def test_body_arrays_annotated():
     assert info.label == "MF=3/MT=1"
 
 
-def test_shipped_flavors_have_no_while_loop():
-    for flavor in ("endf6-ext", "endf6", "jendl", "pendf", "errorr", "gendf"):
+def test_while_loops_of_the_shipped_flavors():
+    for flavor in ("pendf", "errorr", "gendf"):
         recipes = get_recipe_dict(flavor)
         tree_dic = get_recipe_parsetree_dic(recipes)
         assert check_recipe_dict_while_loops(tree_dic, recipes) == 0
+    # endf6-ext, endf6 and jendl: the loops over the prompt fission
+    # neutrons and photons of MF6/MT18 with JP > 0
+    for flavor in ("endf6-ext", "endf6", "jendl"):
+        recipes = get_recipe_dict(flavor)
+        tree_dic = get_recipe_parsetree_dic(recipes)
+        assert check_recipe_dict_while_loops(tree_dic, recipes) == 2
     # the recipes of MF12 of the test flavor
     recipes = get_recipe_dict("test")
     tree_dic = get_recipe_parsetree_dic(recipes)

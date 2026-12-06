@@ -1,9 +1,8 @@
 # The tape structure of the flavor (see endf_parserpy.utils.tape_structure),
-# as the NJOY2016 modules GROUPR and GAMINR write their tapes:
+# as the NJOY2016 module GROUPR writes its tapes:
 # - the sections come in the order of the input cards, not in ascending
-#   order, and MF23 and MF26 alternate (GROUPR: the loop over the
-#   reactions in subroutine groupr, which reads a card `mfd mtd` for each
-#   section; GAMINR: the same, or its built-in list mflst/mtlst);
+#   order (the loop over the reactions in subroutine groupr, which reads a
+#   card `mfd mtd` for each section);
 # - a section MF/MT may occur several times in a material: GROUPR writes
 #   the production of each product nuclide as an MF3 section with the MT
 #   of the reaction (mfh=3 for mfd>=10000000), and maps mfd=8 to MF6,

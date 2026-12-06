@@ -568,7 +568,7 @@ class EndfParserCpp(EndfParserBase):
         -------
         Union[dict, list]
             The material. In the nested form (``material_form="dict"``,
-            the form of all flavors except ``gendf``), a nested
+            the form of all flavors except ``gendf`` and ``gamendf``), a nested
             dictionary: the keys of the first level are
             MF numbers and of the second level MT numbers.
             The structure of the :class:`dict` stored under a specific

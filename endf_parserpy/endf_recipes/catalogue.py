@@ -19,6 +19,7 @@ _FLAVOR_PACKAGES = {
     "pendf": "pendf",
     "errorr": "errorr",
     "gendf": "gendf",
+    "gamendf": "gamendf",
     "test": "test",
 }
 

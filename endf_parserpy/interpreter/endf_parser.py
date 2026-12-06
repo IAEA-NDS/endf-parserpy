@@ -464,7 +464,7 @@ class EndfParserPy(EndfParserBase):
             whether a section may repeat, and the public form of a
             material. ``None`` (default) is the tape structure of
             ``endf_format``, which is that of ENDF-6 for every flavor
-            except ``gendf``, or that of ENDF-6 if ``recipes`` is given.
+            except ``gendf`` and ``gamendf``, or that of ENDF-6 if ``recipes`` is given.
             The recipes and the tape structure must agree on the SEND
             records: a recipe ends with ``SEND`` if and only if the tape
             structure has a SEND record after its sections; otherwise a
@@ -476,7 +476,7 @@ class EndfParserPy(EndfParserBase):
             sections in the order of the file (see
             :func:`~endf_parserpy.to_list_form`), or ``None`` (default)
             for the form of the tape structure (``"dict"`` for all
-            flavors except ``gendf``). With ``"dict"``, a material with
+            flavors except ``gendf`` and ``gamendf``). With ``"dict"``, a material with
             two sections with the same MF and MT numbers raises a
             :class:`~endf_parserpy.tape.TapeStructureError`. Writing
             accepts both forms. *(parsing)*
@@ -1720,7 +1720,7 @@ class EndfParserPy(EndfParserBase):
         -------
         Union[dict, list]
             The material. In the nested form (``material_form="dict"``,
-            the form of all flavors except ``gendf``), a nested
+            the form of all flavors except ``gendf`` and ``gamendf``), a nested
             dictionary: the keys of the first level are
             MF numbers and of the second level MT numbers.
             The structure of the :class:`dict` stored under a specific
@@ -1800,7 +1800,7 @@ class EndfParserPy(EndfParserBase):
             If ``True``, the columns 1-66 of the SEND, FEND, MEND and
             TEND records are blank, if ``False``, they hold zeros. The
             default ``None`` follows the tape structure of the parser
-            (zeros for all flavors except ``gendf``).
+            (zeros for all flavors except ``gendf`` and ``gamendf``).
         overwrite : bool
             Existing files will only be overwritten if this argument
             is ``True``, otherwise this function will abort.

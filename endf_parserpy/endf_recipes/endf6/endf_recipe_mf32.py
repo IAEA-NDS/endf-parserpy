@@ -119,32 +119,39 @@ for i=1 to NIS:
             elif LRF==3:
                 # REICH-MOORE formalism
                 #
-                # Scattering radius uncertainty.
-                # According to the ENDF-6 Manual (Chapter 32, Section 32.2.2.2, p. 257),
-                # the k index of the last DAPk entry should be k = MLS - 1 rather than MLS.
-                # This is because the first value of DAP is included explicitly in the
-                # LIST record, and the fifth field of the LIST record is set to MLS.
+                # Scattering radius uncertainty (ISR > 0).
                 #
-                # In the implementation adopted here for ISR > 0, the array DAP[k] is
-                # interpreted as follows:
+                # The LIST record contains MLS values. In the ENDF-6 Manual
+                # (Chapter 32, Section 32.2.2.2, p. 257) they are written as
+                # DAP, DAP1, ..., DAPMLS, but since the first one is DAP the
+                # last one is DAP(MLS-1). In this recipe they are stored in
+                # the array DAP[k], k=1,...,MLS:
                 #
-                #  DAP[1] = DAP          (default DAP value)
-                #  DAP[2] = DAP1         (DAP for channel 1)
-                #  DAP[3] = DAP2         (DAP for channel 2)
+                #  DAP[1]   = DAP        default value (also the uncertainty of AP)
+                #  DAP[2]   = DAP1       for the 1st l_group of MF2 (normally L=0)
+                #  DAP[3]   = DAP2       for the 2nd l_group of MF2 (normally L=1)
                 #     ...
-                #  DAP[k] = DAPL,        (DAP for channel L=k-1)
+                #  DAP[k]   = DAP(k-1)   for the (k-1)-th l_group of MF2
                 #     ...
-                #  DAP[MLS-1] = DAPmls-2 (DAP for channel MLS-2, equal to NLS-1, if MLS=NLS+1)
-                #  DAP[MLS]   = DAPmls-1 (DAP for channel MLS-1, equal to NLS, if MLS=NLS+1)
+                #  DAP[MLS] = DAP(MLS-1) for the (MLS-1)-th l_group of MF2
+                #                        (the last one, NLS, if MLS=NLS+1)
                 #
-                # with the constraint:
+                # i.e. DAP[k] refers to the l_group in position k-1 of MF2
+                # (the l_group with L=k-2 when they are given as L=0,1,2,...),
+                # not to the value L=k-1.
                 #
-                #  1 <= MLS <= NLS + 1
+                # Rules of the ENDF-6 Manual, with NLS the number of l_groups
+                # of the same range in MF2 (for LCOMP=2 NLS is not given in
+                # MF32):
                 #
-                # If MLS=1, then DAP is assumed to be the uncertainty for all APL (channels)
-                # If 1 < MLS <= NLS + 1 and DAP != 0.0, then DAP is the uncertainty
-                # for any DAP[k] with k>1 not explicitly defined in the list.
-                # If DAP=0.0, then MLS=NLS+1 and all DAP[k] with k>1 must be specified.
+                #  1 <= MLS <= NLS+1
+                #
+                #  MLS=1:         DAP[1] is the uncertainty of all the APL.
+                #  1 < MLS <= NLS+1 and DAP[1] != 0.0:
+                #                 the l_groups without an explicit value
+                #                 (positions MLS to NLS) use DAP[1].
+                #  DAP[1] = 0.0:  then MLS=NLS+1, i.e. a value must be given
+                #                 for every l_group.
                 #
                 if ISR > 0:
                     [MAT,32,151/ 0.0, 0.0, 0, 0, MLS, 1 /

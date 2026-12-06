@@ -46,7 +46,8 @@ the package. The ``errorr`` flavor
 can be used to read files produced by the NJOY2016 ERRORR module
 and, as for all other flavors, to modify and create them.
 The ``gendf`` flavor reads the multigroup (GENDF) tapes of the
-NJOY2016 modules GROUPR and GAMINR, see :doc:`GENDF files <gendf_files>`.
+NJOY2016 module GROUPR, and the ``gamendf`` flavor those of GAMINR, see
+:doc:`GENDF files <gendf_files>`.
 
 To add a flavor of your own, e.g. with a changed recipe for one
 section, see :ref:`adding_recipe_flavor_sec`.

@@ -9,12 +9,18 @@
 #
 ############################################################
 
-"""Check the round trip of GENDF tapes with the ``gendf`` flavor.
+"""Check the round trip of GENDF tapes with the ``gendf`` and ``gamendf``
+flavors.
 
 usage:
   python tools/check_gendf_roundtrip.py [--parser py|cpp|both]
       [--no-compare-parsers] [--no-whole-tape] [--njoy-number-forms]
-      <files>...
+      [--endf_format auto|gendf|gamendf] <files>...
+
+The flavor of a tape is ``gendf`` for GROUPR tapes and ``gamendf`` for
+GAMINR tapes; with ``--endf_format auto`` (the default), a tape with an
+MF23 section with an MT number from 501 on (the photo-atomic reactions of
+GAMINR) is a GAMINR tape.
 
 For each GENDF tape (NJOY GROUPR or GAMINR output), every section of
 every material is parsed on its own and written back, and the data lines
@@ -124,12 +130,23 @@ def control_line(mat, mf, mt, ns):
     return " " * 66 + f"{mat:4d}{mf:2d}{mt:3d}{ns:5d}"
 
 
-def section_tape(tpid, mat, mf, mt, lines):
+def tape_flavor(materials, endf_format="auto"):
+    """The flavor of a tape: gamendf for a GAMINR tape, else gendf."""
+    if endf_format != "auto":
+        return endf_format
+    for _, sections in materials:
+        for mf, mt, _ in sections:
+            if mf == 23 and mt >= 501:
+                return "gamendf"
+    return "gendf"
+
+
+def section_tape(tpid, mat, mf, mt, lines, flavor="gendf"):
     """Return a short tape holding one section, with the end records of
     the tape structure of the flavor."""
     from endf_parserpy.endf_recipes import get_tape_structure
 
-    ts = get_tape_structure("gendf")
+    ts = get_tape_structure(flavor)
     send = [control_line(mat, mf, 0, 99999)] if ts.send(mf, mt) else []
     fend = [control_line(mat, 0, 0, 0)] if ts.fend(mf) else []
     return "\n".join(
@@ -263,6 +280,7 @@ def make_parsers(which, njoy_number_forms):
             from endf_parserpy import EndfParserCpp
 
             EndfParserCpp(endf_format="gendf")
+            EndfParserCpp(endf_format="gamendf")
             classes["cpp"] = EndfParserCpp
         except Exception as exc:  # module not built or not importable
             if which == "cpp":
@@ -273,16 +291,29 @@ def make_parsers(which, njoy_number_forms):
     else:
         options = dict(preserve_value_strings=True)
     parsers = {
-        name: cls(endf_format="gendf", **options) for name, cls in classes.items()
+        flavor: {
+            name: cls(endf_format=flavor, **options) for name, cls in classes.items()
+        }
+        for flavor in ("gendf", "gamendf")
     }
     return classes, parsers, notes
 
 
-def check_file(path, classes, parsers, compare_parsers, array_types, whole_tape=True):
+def check_file(
+    path,
+    classes,
+    parsers,
+    compare_parsers,
+    array_types,
+    whole_tape=True,
+    endf_format="auto",
+):
     """Check one file; return the summary line and the details."""
     with open(path, "r", encoding="latin-1", newline="") as fh:
         text = fh.read()
     tpid, materials = split_tape(text)
+    flavor = tape_flavor(materials, endf_format)
+    parsers = parsers[flavor]
     counts = Counter()
     details = []
     nsections = sum(len(m[1]) for m in materials)
@@ -297,7 +328,7 @@ def check_file(path, classes, parsers, compare_parsers, array_types, whole_tape=
                 )
         for mf, mt, lines in sections:
             where = f"material {position} (MAT {mat}) MF{mf}/MT{mt}"
-            tape = section_tape(tpid, mat, mf, mt, lines)
+            tape = section_tape(tpid, mat, mf, mt, lines, flavor)
             for name, parser in parsers.items():
                 try:
                     written = parser.write(parser.parse(tape))
@@ -319,7 +350,7 @@ def check_file(path, classes, parsers, compare_parsers, array_types, whole_tape=
                     try:
                         dicts = [
                             only_section(
-                                cls(endf_format="gendf", array_type=array_type).parse(
+                                cls(endf_format=flavor, array_type=array_type).parse(
                                     tape
                                 )
                             )
@@ -359,15 +390,22 @@ def check_file(path, classes, parsers, compare_parsers, array_types, whole_tape=
     if counts["duplicate"]:
         parts.append(f"duplicate MF/MT sections {counts['duplicate']}")
     status = "FAIL" if failed else "OK"
-    return status, f"{status} {path}: " + "; ".join(parts), details
+    return status, f"{status} {path} ({flavor}): " + "; ".join(parts), details
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Check the round trip of GENDF tapes with the gendf flavor."
+        description="Check the round trip of GENDF tapes with the gendf and "
+        "gamendf flavors."
     )
     ap.add_argument("files", nargs="+", help="GENDF tapes")
     ap.add_argument("--parser", choices=("py", "cpp", "both"), default="both")
+    ap.add_argument(
+        "--endf_format",
+        choices=("auto", "gendf", "gamendf"),
+        default="auto",
+        help="flavor of the tapes (auto: gamendf for GAMINR tapes, else gendf)",
+    )
     ap.add_argument(
         "--no-compare-parsers",
         action="store_true",
@@ -405,6 +443,7 @@ def main(argv=None):
                 not args.no_compare_parsers,
                 array_types,
                 whole_tape=not (args.no_whole_tape or args.njoy_number_forms),
+                endf_format=args.endf_format,
             )
         except Exception as exc:
             status, line, details = (

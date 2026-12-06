@@ -219,7 +219,7 @@ def _passes_in_one_parse(parser, file, fast_parser):
     validate for the options of the framing check (see
     ``_FRAMING_OPTIONS``) and a tape structure with the rules of
     ENDF-6, in which the sections of a material are in ascending order
-    and cannot repeat (all flavors except ``gendf``), as only then the
+    and cannot repeat (all flavors except ``gendf`` and ``gamendf``), as only then the
     parser checks the framing records as strictly as the framing check.
     """
     if not WHOLE_FILE_PARSE or not isinstance(fast_parser, EndfParserCpp):

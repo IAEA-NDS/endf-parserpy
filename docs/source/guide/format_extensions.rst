@@ -426,7 +426,7 @@ where SEND and FEND records are, whether the MF and MT numbers are in
 ascending order, whether a section may occur more than once in a
 material, and the form in which ``parse`` returns a material. It is
 given as a dictionary of plain values; the empty dictionary, the
-default, is the structure of ENDF-6, which all flavors except ``gendf``
+default, is the structure of ENDF-6, which all flavors except ``gendf`` and ``gamendf``
 have. A rule at the top level applies to all sections and can be
 overridden for the sections of an MF (``"mf"``) or for one section
 (``"section"``); the most specific entry applies:

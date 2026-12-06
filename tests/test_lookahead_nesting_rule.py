@@ -149,7 +149,8 @@ def test_nested_lookahead_error_is_a_value_error():
 
 
 @pytest.mark.parametrize(
-    "flavor", ["endf6-ext", "endf6", "jendl", "pendf", "errorr", "gendf", "test"]
+    "flavor",
+    ["endf6-ext", "endf6", "jendl", "pendf", "errorr", "gendf", "gamendf", "test"],
 )
 def test_rule_accepts_shipped_recipes(flavor):
     recipes = get_recipe_dict(flavor)
@@ -162,7 +163,10 @@ def test_rule_accepts_shipped_recipes(flavor):
         "jendl": 61,
         "pendf": 59,
         "errorr": 0,
-        "gendf": 0,
+        # the if statements of MF3, MF6, MF12, MF13, MF16 and MF21-MF26, and
+        # the while loops over the production records
+        "gendf": 31,
+        "gamendf": 0,
         # with the 12 while loops and the if statement of MF12
         "test": 37,
     }

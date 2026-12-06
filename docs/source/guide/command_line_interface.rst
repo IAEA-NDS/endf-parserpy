@@ -242,7 +242,7 @@ run
    endf-cli validate --endf_format endf6 <endf-file1> ...
 
 The available format flavors are ``endf6-ext`` (default), ``endf6``, ``pendf``,
-``jendl``, ``errorr`` and ``gendf``, and the :ref:`layout versions <layout_versions_sec>`
+``jendl``, ``errorr``, ``gendf`` and ``gamendf``, and the :ref:`layout versions <layout_versions_sec>`
 ``endf6-ext@0.19`` and ``endf6@0.19``.
 ``endf-cli validate`` checks the framing records by the tape structure
 of the flavor, e.g. that of GENDF tapes with ``--endf_format gendf``
@@ -324,7 +324,7 @@ With the C++ parser, the strict defaults of the flags that relax the
 check of the framing records (``ignore_send_records``,
 ``ignore_blank_lines``, ``ignore_missing_tpid``, ``accept_non_ascii``,
 ``accept_spaces`` and ``accept_d_exponent``) and a flavor with the tape
-structure of ENDF-6 (all flavors except ``gendf``), ``validate`` first
+structure of ENDF-6 (all flavors except ``gendf`` and ``gamendf``), ``validate`` first
 parses each file once as a whole, which checks the framing records as
 strictly. A file of one material that parses without a tolerated mismatch
 passes without the steps above; any other file is validated by them, so

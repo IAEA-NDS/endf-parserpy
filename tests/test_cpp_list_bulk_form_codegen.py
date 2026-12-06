@@ -126,7 +126,7 @@ def test_per_field_form_unchanged(flavor, monkeypatch):
             assert strided_flag == (strided == 1)
             nstrided += strided
         nbulk += len(bulks)
-    if flavor not in ("errorr", "gendf"):
+    if flavor not in ("errorr", "gendf", "gamendf"):
         assert nbulk > nstrided > 0
 
 
@@ -293,10 +293,10 @@ GOLDEN_COUNTS = {
         "type_checks_kept": 0,
     },
     "gendf": {
-        "bulk": 13,
-        "strided": 13,
-        "list": 4,
-        "block": 12,
+        "bulk": 35,
+        "strided": 35,
+        "list": 6,
+        "block": 56,
         "single": 0,
         "check": 0,
         "rows": 0,
@@ -304,7 +304,22 @@ GOLDEN_COUNTS = {
         "row_single": 0,
         "row_check": 0,
         "reasons": {},
-        "type_checks_removed": 298,
+        "type_checks_removed": 907,
+        "type_checks_kept": 0,
+    },
+    "gamendf": {
+        "bulk": 2,
+        "strided": 2,
+        "list": 3,
+        "block": 1,
+        "single": 1,
+        "check": 1,
+        "rows": 0,
+        "row_copies": 0,
+        "row_single": 0,
+        "row_check": 0,
+        "reasons": {},
+        "type_checks_removed": 54,
         "type_checks_kept": 0,
     },
     "test": {

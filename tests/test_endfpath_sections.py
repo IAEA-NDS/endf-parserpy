@@ -458,7 +458,7 @@ def _inner_lists(obj, path=()):
         ("endf6-ext", "tsl_Al.endf"),
         ("gendf", "gendf/am241_nuclide_production.gendf"),
         ("gendf", "gendf/o16_photon_particle_production.gendf"),
-        ("gendf", "gendf/h1_gaminr.gam"),
+        ("gamendf", "gendf/h1_gaminr.gam"),
     ],
 )
 def test_no_array_in_list_mode_is_taken_for_a_material(flavor, filename):

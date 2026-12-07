@@ -44,7 +44,18 @@ the layout of the dictionaries of a flavor in the release 0.19 when a
 later release changes it. The ``test`` flavor contains recipes for the tests of
 the package. The ``errorr`` flavor
 can be used to read files produced by the NJOY2016 ERRORR module
-and, as for all other flavors, to modify and create them.
+and, as for all other flavors, to modify and create them: the group
+boundaries (MF1/MT451, whose ``ITAPE`` tells the kind of tape), the
+group cross sections (MF3) and the covariances of cross sections and
+nu-bar (MF33), of angular distributions (MF34), of fission spectra (MF5
+and MF35) and of radionuclide production (MF40). It also reads the
+sections that NJOY2016-IAEA/NDS adds to the angular distribution tapes:
+the laboratory Legendre moments and their covariances (MT291-292), the
+components sigma*a_l of the differential cross section (MT295-296) and
+mu-bar of the first inelastic level (MT254). On a radionuclide
+production tape, a reaction with several products has one MF3 and one
+MF40 section per product with the same MT; such a tape is read with
+``material_form="list"``.
 The ``gendf`` flavor reads the multigroup (GENDF) tapes of the
 NJOY2016 modules GROUPR and GAMINR, see :doc:`GENDF files <gendf_files>`.
 

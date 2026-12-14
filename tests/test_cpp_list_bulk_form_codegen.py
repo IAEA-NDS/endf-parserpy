@@ -278,9 +278,9 @@ GOLDEN_COUNTS = {
         "type_checks_kept": 33,
     },
     "errorr": {
-        "bulk": 3,
-        "strided": 3,
-        "list": 3,
+        "bulk": 9,
+        "strided": 8,
+        "list": 8,
         "block": 0,
         "single": 0,
         "check": 0,
@@ -288,8 +288,10 @@ GOLDEN_COUNTS = {
         "row_copies": 0,
         "row_single": 0,
         "row_check": 0,
-        "reasons": {},
-        "type_checks_removed": 43,
+        "reasons": {
+            "variable assigned or checked": 1,
+        },
+        "type_checks_removed": 121,
         "type_checks_kept": 0,
     },
     "gendf": {

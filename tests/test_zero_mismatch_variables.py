@@ -29,8 +29,8 @@ does:
   variable is marked by ``?`` and ``ignore_varspec_mismatch``.
 
 The tapes are synthetic: MF4 (AWR twice, literal zeros) of the endf6
-flavor, the same with ``AWR?`` of the endf6-ext flavor, MF3 of the errorr
-flavor (``0.0?``), and recipes of the test flavor with an expression and an
+flavor, the same with ``AWR?`` of the endf6-ext flavor, MF3/MT291 of the
+errorr flavor (``0.0?``), and recipes of the test flavor with an expression and an
 abbreviation of a variable read before. The last test rebuilds the case of
 MF6 LAW=2 with LANG 0 and then 12 (MF6/MT50-55 of p-004_Be_009 of the
 ENDF/B-VIII.1 proton sublibrary) with the recipe that had a single LANG for
@@ -79,14 +79,20 @@ def _line(fields, mat, mf, mt, seq):
     return text + f"{mat:4d}{mf:2d}{mt:3d}{seq:5d}\n"
 
 
-def _tape(mat, mf, mt, records, tpid=True):
+def _tape(mat, mf, mt, records, tpid=True, blank_end_records=False):
     zeros = [0.0, 0.0, 0, 0, 0, 0]
+
+    def end(*ctrl):
+        line = _line(zeros, *ctrl)
+        # the end records of the errorr flavor have blank columns 1-66
+        return " " * 66 + line[66:] if blank_end_records else line
+
     lines = [" synthetic tape".ljust(66) + "   1 0  0    0\n"] if tpid else []
     lines += [_line(rec, mat, mf, mt, i) for i, rec in enumerate(records, start=1)]
-    lines.append(_line(zeros, mat, mf, 0, 99999))
-    lines.append(_line(zeros, mat, 0, 0, 0))
-    lines.append(_line(zeros, 0, 0, 0, 0))
-    lines.append(_line(zeros, -1, 0, 0, 0))
+    lines.append(end(mat, mf, 0, 99999))
+    lines.append(end(mat, 0, 0, 0))
+    lines.append(end(0, 0, 0, 0))
+    lines.append(end(-1, 0, 0, 0))
     return "".join(lines)
 
 
@@ -102,8 +108,15 @@ def _mf4(awr_head, awr_cont, l1=0, c1=0.0):
 
 
 def _errorr_mf3(c2):
-    # MF3 of the errorr flavor, [MAT, 3, MT/ ZA, 0.0?, 0, 0, NG, 0 / SIG]
-    return _tape(125, 3, 1, [[1001.0, c2, 0, 0, 2, 0], [1.5, 2.5]])
+    # MF3/MT291 of the errorr flavor with LMIN = LEGORD = 0,
+    # [MAT, 3, MT/ ZA, 0.0?, LMIN, LEGORD, NG, 0 / AL]
+    return _tape(
+        125,
+        3,
+        291,
+        [[1001.0, c2, 0, 0, 2, 0], [1.0, 1.0]],
+        blank_end_records=True,
+    )
 
 
 def _test_mf2(mt, n, value):

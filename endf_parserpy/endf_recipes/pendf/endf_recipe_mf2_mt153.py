@@ -1,13 +1,17 @@
 ##############################################################
 #
-# Author(s):       Georg Schnabel & Daniel L. Aldama
-# Email:           g.schnabel@iaea.org, dlopezaldama@gmail.com
+# Author(s):       Daniel L. Aldama, Georg Schnabel
+# Email:           dlopezaldama@gmail.com, g.schnabel@iaea.org
 # Creation date:   2024/11/15
-# Last modified:   2024/12/07
+# Last modified:   2026/12/14
 # License:         MIT
 # Copyright (c) 2022-2024 International Atomic Energy Agency (IAEA)
 #
 ##############################################################
+
+# Compatibility (D. L. Aldama, 2026/12/14): this recipe reads the MT153
+# tables of PURR of NJOY2016.80 (LANL) and those of PURR and UNRESR of
+# NJOY2016-IAEA/NDS, which use the same layout.
 
 ENDF_RECIPE_MF2_MT153 = """
 

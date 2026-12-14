@@ -1,13 +1,19 @@
 ###################################################################
 #
-# Author(s):       Georg Schnabel
-# Email:           g.schnabel@iaea.org
+# Author(s):       Daniel L. Aldama, Georg Schnabel
+# Email:           dlopezaldama@gmail.com, g.schnabel@iaea.org
 # Creation date:   2026/11/16
-# Last modified:   2026/11/16
+# Last modified:   2026/12/14
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
 ###################################################################
+
+# Compatibility (D. L. Aldama, 2026/12/14): this recipe reads the GENDF
+# tapes of GROUPR and GAMINR of NJOY2016.80 (LANL), as checked with the
+# tapes of its test problems and with new runs of the code, and those of
+# NJOY2016-IAEA/NDS with its extensions (nuclide production with IZAM,
+# charged particles).
 
 _GROUPWISE_COMMENT = """
 # Recipe of a section of multigroup data on a GENDF tape (file) prepared

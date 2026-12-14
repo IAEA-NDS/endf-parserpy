@@ -316,15 +316,15 @@ def test_lookahead_record_of_other_branch(ParserCls):
 
 @pytest.mark.parametrize("ParserCls", PARSER_CLASSES)
 def test_number_mismatch(ParserCls):
-    # [MAT, 3, MT/ ZA, 0.0?, 0, 0, NG, 0 / SIG]LIST of the errorr flavor:
-    # 0.0? is a zero and a desired number
-    tape = _tape((125, [(3, 1, [[1001.0, 2.0, 0, 0, 2, 0], [1.5, 2.5]])]))
+    # [MAT, 3, MT/ ZA, 0.0?, LMIN, LEGORD, NG, 0 / AL]LIST of MF3/MT291 of
+    # the errorr flavor: 0.0? is a zero and a desired number
+    tape = _tape((125, [(3, 291, [[1001.0, 2.0, 0, 0, 2, 0], [1.0, 1.0]])]))
     parser = ParserCls(
         endf_format="errorr", ignore_zero_mismatch=False, ignore_number_mismatch=True
     )
     _, found = _tolerated(parser.parse, tape)
     assert list(_single(found).mismatches) == [
-        ToleratedMismatch(125, 3, 1, "C2", None, "number", 2, 0.0, 2.0)
+        ToleratedMismatch(125, 3, 291, "C2", None, "number", 2, 0.0, 2.0)
     ]
     # with ignore_zero_mismatch, it is a zero mismatch
     _, found = _tolerated(ParserCls(endf_format="errorr").parse, tape)

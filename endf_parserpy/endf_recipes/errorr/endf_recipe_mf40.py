@@ -1,13 +1,20 @@
 ###################################################################
 #
 # Author(s):       Daniel L. Aldama, Georg Schnabel
-# Email:           dlopezaldama@gmail.com
+# Email:           dlopezaldama@gmail.com, g.schnabel@iaea.org
 # Creation date:   2026/12/07
-# Last modified:   2026/12/07
+# Last modified:   2026/12/14
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
 ###################################################################
+
+# Compatibility (D. L. Aldama, 2026/12/14): this recipe reads the ERRORR
+# MF40 tapes of NJOY2016.80 (LANL; IZAP, LFS and IZAM1 may be 0, one
+# product per reaction) and those of NJOY2016-IAEA/NDS, which give the
+# product of each section (IZAM, IZAP, LFS) and allow several products
+# per reaction, as checked with the tapes of the NJOY2016.80 test
+# problems.
 
 ENDF_RECIPE_MF40 = """
 # MF40 recipe for an ERRORR radionuclide production covariance tape (file)

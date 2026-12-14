@@ -1,9 +1,9 @@
 ###################################################################
 #
-# Author(s):       Georg Schnabel
-# Email:           g.schnabel@iaea.org
+# Author(s):       Daniel L. Aldama, Georg Schnabel
+# Email:           dlopezaldama@gmail.com, g.schnabel@iaea.org
 # Creation date:   2026/11/16
-# Last modified:   2026/11/16
+# Last modified:   2026/12/14
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #

@@ -1,13 +1,19 @@
 ###################################################################
 #
 # Author(s):       Daniel L. Aldama, Georg Schnabel
-# Email:           dlopezaldama@gmail.com
+# Email:           dlopezaldama@gmail.com, g.schnabel@iaea.org
 # Creation date:   2026/12/07
-# Last modified:   2026/12/07
+# Last modified:   2026/12/14
 # License:         MIT
 # Copyright (c) 2026 International Atomic Energy Agency (IAEA)
 #
 ###################################################################
+
+# Compatibility (D. L. Aldama, 2026/12/14): this recipe reads the ERRORR
+# MF34 tapes of NJOY2016.80 (LANL; MT251, legord = 1) and those of
+# NJOY2016-IAEA/NDS with its extensions (MT254 for the first inelastic
+# level, MT291-299 with legord > 1 or il0 > 0), as checked with the
+# tapes of the NJOY2016.80 test problems and with new runs of the code.
 
 ENDF_RECIPE_MF34 = """
 # MF34 recipe for an ERRORR angular distribution covariance tape (file)

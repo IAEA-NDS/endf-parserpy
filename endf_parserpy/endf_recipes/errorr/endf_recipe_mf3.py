@@ -1,13 +1,18 @@
 ###################################################################
 #
 # Author(s):       Daniel L. Aldama, Georg Schnabel
-# Email:           dlopezaldama@gmail.com
+# Email:           dlopezaldama@gmail.com, g.schnabel@iaea.org
 # Creation date:   2025/05/21
-# Last modified:   2026/12/07
+# Last modified:   2026/12/14
 # License:         MIT
 # Copyright (c) 2025-2026 International Atomic Energy Agency (IAEA)
 #
 ###################################################################
+
+# Compatibility (D. L. Aldama, 2026/12/14): this recipe reads the MF3
+# sections of the ERRORR tapes of NJOY2016.80 (LANL) and those of
+# NJOY2016-IAEA/NDS with its extensions (MT291-299 of mfcov=34, one
+# section per product on ITAPE=-14 tapes).
 
 ENDF_RECIPE_MF3 = """
 # MF3 recipe for an ERRORR covariance tape (file) prepared using NJOY2016

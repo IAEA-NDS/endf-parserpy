@@ -58,8 +58,7 @@ Parsing with the other array types does not need NumPy.
 
 ## Documentation
 
-The documentation is available online
-[@readthedocs](https://endf-parserpy.readthedocs.io).
+The documentation is available online [@readthedocs](https://endf-parserpy.readthedocs.io).
 See the `README.md` in the `docs/` subdirectory
 for instructions on building the documentation locally.
 

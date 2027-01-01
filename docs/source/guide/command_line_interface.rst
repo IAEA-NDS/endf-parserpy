@@ -498,6 +498,14 @@ On a :ref:`multi-material tape <cli_multimaterial>`, prefix the path with
 a material selector, e.g. ``endf-cli show '#0/3/1' file.endf``; a bare
 ``#0`` lists every section of that material.
 
+Pass ``--explain`` to augment variable and section listings with the
+descriptions available in the ENDF recipes:
+
+.. code-block:: bash
+
+   endf-cli show --explain 3/1 file.endf
+   endf-cli show --explain 3/1/AWR file.endf
+
 
 .. _updating_directory_cli:
 
@@ -576,6 +584,18 @@ meaning of this option is explained in :ref:`this section <arrays_as_list_sec>`.
 Please note that if you've converted an ENDF file to JSON using this option,
 you'll need to use the same option to convert the resulting file back
 to the ENDF format. Otherwise, the conversion process will fail.
+
+To embed variable descriptions from the ENDF recipes directly into the
+generated JSON file, supply ``--explain``:
+
+.. code-block:: bash
+
+   endf-cli convert --to json --explain <source-endf-file> <target-json-file>
+
+For every variable ``<var>`` that carries a description in the recipe, a
+sibling field ``<var>-description`` is added at the same level of the
+JSON object. These extra fields are ignored when converting the JSON
+file back to ENDF-6 with ``--to endf``.
 
 
 Explaining symbol names

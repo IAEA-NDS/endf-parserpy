@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/18
+# Last modified:   2027/01/01
 # License:         MIT
 # Copyright (c) 2022-2026 International Atomic Energy Agency (IAEA)
 #
@@ -603,6 +603,10 @@ class EndfParserPy(EndfParserBase):
             otherwise the description as a ``str``.
         """
         varpath = EndfPath(varpath)
+        if len(varpath) == 0:
+            if stdout:
+                print(f"No description for `{str(varpath)}` available")
+            return None
         vardescr = self.variable_descriptions
         search_state = [0]
         search_dicts = [vardescr]
@@ -628,7 +632,7 @@ class EndfParserPy(EndfParserBase):
                 level -= 1
             else:
                 ps = p if ss == 1 else "*"
-                if sd.exists(ps):
+                if sd.exists(ps) and isinstance(sd[ps], Mapping):
                     search_dicts.append(sd[ps])
                     search_state.append(0)
                     level += 1

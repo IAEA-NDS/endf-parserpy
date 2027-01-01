@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2022/05/30
-# Last modified:   2026/11/18
+# Last modified:   2027/01/01
 # License:         MIT
 # Copyright (c) 2022-2025 International Atomic Energy Agency (IAEA)
 #
@@ -159,27 +159,65 @@ def sanitize_fieldname_types(dic):
             sanitize_fieldname_types(dic[key])
 
 
-def show_content(endf_dic, maxlevel=0, prefix="/"):
+def _print_description(descr, indent=""):
+    for line in descr.splitlines():
+        if line:
+            print(f"{indent}# {line}")
+        else:
+            print(f"{indent}#")
+
+
+def show_content(endf_dic, maxlevel=0, prefix="/", parser=None, varpath=None):
     if isinstance(endf_dic, (int, float, str)):
         print(endf_dic)
+        if parser is not None and varpath is not None:
+            descr = parser.explain(varpath, stdout=False)
+            if descr is not None:
+                _print_description(descr)
         return
     elif isinstance(endf_dic, MutableMapping):
-        keys = endf_dic.keys()
-        values = endf_dic.values()
+        keys = list(endf_dic.keys())
+        values = list(endf_dic.values())
     elif isinstance(endf_dic, MutableSequence):
-        keys = range(len(endf_dic))
+        keys = list(range(len(endf_dic)))
         values = endf_dic
     else:
         raise NotImplementedError("Problem in code logic, contact developer")
 
+    if prefix == "/" and parser is not None and varpath is not None:
+        top_descr = parser.explain(varpath, stdout=False)
+        if top_descr is not None:
+            _print_description(top_descr)
+
+    if not keys:
+        return
+
     maxlen = max(len(prefix + str(s)) for s in keys)
+    indent = " " * (maxlen + 2)
     for k, v in zip(keys, values):
+        child_varpath = varpath + (k,) if varpath is not None else None
         if isinstance(v, (MutableSequence, MutableMapping)):
             if maxlevel > 0:
-                show_content(v, maxlevel - 1, prefix=prefix + str(k) + "/")
-            else:
-                fp = (prefix + str(k) + ":").ljust(maxlen + 2)
-                print(fp + "subsection or array")
+                if parser is not None and child_varpath is not None:
+                    descr = parser.explain(child_varpath, stdout=False)
+                    if descr is not None:
+                        fp = (prefix + str(k) + ":").ljust(maxlen + 2)
+                        print(fp + "subsection or array")
+                        _print_description(descr, indent=indent)
+                show_content(
+                    v,
+                    maxlevel - 1,
+                    prefix=prefix + str(k) + "/",
+                    parser=parser,
+                    varpath=child_varpath,
+                )
+                continue
+            fp = (prefix + str(k) + ":").ljust(maxlen + 2)
+            print(fp + "subsection or array")
         else:
             fp = (prefix + str(k) + ":").ljust(maxlen + 2)
             print(fp + str(v))
+        if parser is not None and child_varpath is not None:
+            descr = parser.explain(child_varpath, stdout=False)
+            if descr is not None:
+                _print_description(descr, indent=indent)

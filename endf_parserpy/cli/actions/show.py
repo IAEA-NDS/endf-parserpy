@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2024/10/06
-# Last modified:   2026/11/18
+# Last modified:   2027/01/01
 # License:         MIT
 # Copyright (c) 2024-2026 International Atomic Energy Agency (IAEA)
 #
@@ -16,10 +16,11 @@ from ..cmd_utils import (
     open_endf_file_or_exit,
     parse_error_message,
     resolve_material_path,
+    section_label_of,
     section_names,
     selector_of,
 )
-from endf_parserpy import EndfMaterialPath
+from endf_parserpy import EndfMaterialPath, EndfPath
 from endf_parserpy.utils.user_tools import show_content
 
 
@@ -30,6 +31,11 @@ def add_subparser(subparsers):
     parser_show = subparsers.add_parser(COMMAND_NAME)
     add_common_cmd_parser_args(parser_show)
     parser_show.add_argument(
+        "--explain",
+        action="store_true",
+        help="Include variable descriptions in the output",
+    )
+    parser_show.add_argument(
         "endfpath", type=str, help="EndfPath to section or value to display"
     )
     parser_show.add_argument("file", type=str, help="ENDF file")
@@ -37,12 +43,13 @@ def add_subparser(subparsers):
 
 def perform_action(args):
     assert args["subcommand"] == COMMAND_NAME
-    parser = get_endf_parser(args)
-    _show_file_content(parser, args["endfpath"], args["file"])
+    explain = args["explain"]
+    parser = get_endf_parser(args, allow_cpp=not explain)
+    _show_file_content(parser, args["endfpath"], args["file"], explain=explain)
     sys.exit(0)
 
 
-def _show_file_content(parser, endfpath, file):
+def _show_file_content(parser, endfpath, file, explain=False):
     endf_file = open_endf_file_or_exit(COMMAND_NAME, file, parser)
     resolved = resolve_material_path(endf_file, endfpath)
     mp = EndfMaterialPath(resolved)
@@ -82,4 +89,11 @@ def _show_file_content(parser, endfpath, file):
     # a plain dict/list, which is what show_content() consumes.
     if hasattr(cont, "detach"):
         cont = cont.detach()
-    show_content(cont)
+    if explain:
+        mf, mt = section_label_of(endf_file, resolved)
+        varpath = EndfPath((mf, mt))
+        if mp.subpath is not None:
+            varpath = varpath + EndfPath(mp.subpath)
+        show_content(cont, parser=parser, varpath=varpath)
+    else:
+        show_content(cont)

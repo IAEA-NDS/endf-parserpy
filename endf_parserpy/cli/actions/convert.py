@@ -3,7 +3,7 @@
 # Author(s):       Georg Schnabel
 # Email:           g.schnabel@iaea.org
 # Creation date:   2025/03/24
-# Last modified:   2026/11/18
+# Last modified:   2027/01/01
 # License:         MIT
 # Copyright (c) 2025-2026 International Atomic Energy Agency (IAEA)
 #
@@ -19,8 +19,13 @@ from ..cmd_utils import (
     located_parse_error,
     open_endf_file,
 )
-from endf_parserpy import parse_tape_file, write_tape_file
-from endf_parserpy.utils.user_tools import sanitize_fieldname_types
+from endf_parserpy import (
+    EndfPath,
+    iter_parse_tape_file,
+    parse_tape_file,
+    write_tape_file,
+)
+from endf_parserpy.utils.user_tools import _labelled_sections, sanitize_fieldname_types
 
 
 COMMAND_NAME = "convert"
@@ -42,14 +47,26 @@ def add_subparser(subparsers):
     parser_convert.add_argument(
         "--to", type=str, choices=formats, required=True, help="Destination file format"
     )
+    parser_convert.add_argument(
+        "--explain",
+        action="store_true",
+        help="Augment JSON output with <varname>-description fields",
+    )
 
 
 def perform_action(args):
     assert args["subcommand"] == COMMAND_NAME
-    parser = get_endf_parser(args)
+    explain = args["explain"]
+    dest_format = args["to"]
+    if explain and dest_format != "json":
+        print(
+            f"{COMMAND_NAME}: --explain can only be used with --to json",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    parser = get_endf_parser(args, allow_cpp=not explain)
     sourcefile = Path(args["sourcefile"])
     destfile = Path(args["destfile"])
-    dest_format = args["to"]
     json_dump_kwargs = {
         "indent": args["indent"],
     }
@@ -62,14 +79,54 @@ def perform_action(args):
     if dest_format == "endf":
         retcode = _convert_to_endf(parser, sourcefile, destfile)
     elif dest_format == "json":
-        retcode = _convert_to_json(parser, sourcefile, destfile, json_dump_kwargs)
+        retcode = _convert_to_json(
+            parser, sourcefile, destfile, json_dump_kwargs, explain=explain
+        )
     sys.exit(retcode)
 
 
-def _convert_to_json(parser, sourcefile, destfile, json_dump_kwargs):
+def _attach_descriptions_to_list(lst, parser, prefix):
+    for idx, elem in enumerate(lst):
+        if isinstance(elem, dict):
+            _attach_descriptions_to_dict(elem, parser, prefix + (idx,))
+        elif isinstance(elem, list):
+            _attach_descriptions_to_list(elem, parser, prefix + (idx,))
+
+
+def _attach_descriptions_to_dict(dic, parser, prefix):
+    items = list(dic.items())
+    dic.clear()
+    for key, value in items:
+        child_path = prefix + (key,)
+        if isinstance(value, dict):
+            _attach_descriptions_to_dict(value, parser, child_path)
+        elif isinstance(value, list):
+            _attach_descriptions_to_list(value, parser, child_path)
+        dic[key] = value
+        if isinstance(key, str):
+            descr = parser.explain(child_path, stdout=False)
+            if descr is not None:
+                dic[f"{key}-description"] = descr
+
+
+def _attach_descriptions_to_material(material, parser):
+    for mf, mt, section in _labelled_sections(material):
+        if isinstance(section, dict):
+            _attach_descriptions_to_dict(section, parser, EndfPath((mf, mt)))
+
+
+def _convert_to_json(parser, sourcefile, destfile, json_dump_kwargs, explain=False):
     destfile = Path(destfile)
     try:
-        materials = parse_tape_file(sourcefile, parser=parser, on_error="raise")
+        if explain:
+            materials = []
+            for material in iter_parse_tape_file(
+                sourcefile, parser=parser, on_error="raise"
+            ):
+                _attach_descriptions_to_material(material, parser)
+                materials.append(material)
+        else:
+            materials = parse_tape_file(sourcefile, parser=parser, on_error="raise")
     except Exception as exc:  # noqa: BLE001
         fail_on_parse_error(
             COMMAND_NAME, sourcefile, _section_error(parser, sourcefile, exc)
